@@ -1,0 +1,194 @@
+<title>DE1 스킨 시안</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800;900&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&family=Manrope:wght@300;500;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap">
+<style>
+/* Layout: one column; three same-layout tablet screens stacked, each with a short caption, so only the mood differs. */
+:root {
+  --bg: #f3f4f6; --fg: #1a1e24; --dim: #5d6672; --line: #d9dde3; --card: #ffffff; --accent: #1f5f8b;
+  --sans: "IBM Plex Sans KR", "Noto Sans KR", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15181c; --fg: #e8ebef; --dim: #98a2ae; --line: #2c323a; --card: #1d2126; --accent: #7fb8dd; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15181c; --fg: #e8ebef; --dim: #98a2ae; --line: #2c323a; --card: #1d2126; --accent: #7fb8dd; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+.page { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; }
+header h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; text-wrap: balance; }
+header p { margin: 0; color: var(--dim); max-width: 62ch; }
+.note { border-left: 3px solid var(--accent); padding-left: 14px; color: var(--dim); font-size: 14px; max-width: 70ch; }
+section.opt { display: flex; flex-direction: column; gap: 12px; }
+.opt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.opt-head .tag { font-weight: 600; font-size: 22px; }
+.opt-head .desc { color: var(--dim); font-size: 15px; }
+.scroller { overflow-x: auto; border-radius: 10px; border: 1px solid var(--line); }
+
+/* ---------- mock tablet screen (sizes in cqw so it scales with the frame) ---------- */
+.frame { container-type: inline-size; min-width: 700px; }
+.mock { aspect-ratio: 4 / 3; display: grid; grid-template-rows: auto 1fr; gap: 1.4cqw; padding: 1.6cqw;
+  background: var(--m-bg); color: var(--m-fg); font-family: var(--m-font); font-size: 1.3cqw; line-height: 1.25; box-sizing: border-box; }
+.mock * { box-sizing: border-box; }
+.top { display: flex; align-items: center; gap: 1cqw; }
+.beans { display: flex; gap: .7cqw; flex: 1; min-width: 0; overflow: hidden; }
+.bean { padding: .8cqw 1.2cqw; border-radius: var(--m-r); border: var(--m-bw) solid var(--m-line); background: var(--m-panel); min-width: 0; }
+.bean b { display: block; font-size: 1.35cqw; font-weight: var(--m-wb); white-space: nowrap; }
+.bean span { color: var(--m-dim); font-size: 1.05cqw; white-space: nowrap; }
+.bean.on { background: var(--m-on-bg); color: var(--m-on-fg); border-color: var(--m-on-bd); }
+.bean.on span { color: var(--m-on-dim); }
+.bean.add { display: grid; place-items: center; color: var(--m-dim); font-size: 1.8cqw; padding-inline: 1.3cqw; }
+.status { text-align: right; white-space: nowrap; }
+.status b { display: block; font-weight: var(--m-wb); color: var(--m-ok); font-size: 1.35cqw; }
+.status span { color: var(--m-dim); font-size: 1.05cqw; font-family: var(--m-num); }
+
+.viz, .gear { padding: .8cqw 1.1cqw; border-radius: var(--m-r); border: var(--m-bw) solid var(--m-line); background: var(--m-panel); white-space: nowrap; align-self: stretch; }
+.viz small { display: block; color: var(--m-dim); font-size: 1.05cqw; }
+.viz b { font-size: 1.2cqw; font-weight: var(--m-wb); }
+.viz b::before { content: ""; display: inline-block; width: .8cqw; height: .8cqw; border-radius: 50%; background: var(--m-ok); margin-right: .5cqw; }
+.gear { display: grid; place-items: center; font-size: 1.35cqw; font-weight: var(--m-wb); }
+.phases { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5cqw; }
+.ph { padding: .6cqw 1cqw; border-radius: var(--m-r); border: var(--m-bw) solid var(--m-line); background: var(--m-panel); display: flex; justify-content: space-between; align-items: baseline; color: var(--m-dim); }
+.ph small { font-size: 1.1cqw; }
+.ph b { font-family: var(--m-num); font-size: 1.3cqw; font-weight: var(--m-wb); font-variant-numeric: tabular-nums; }
+.ph.done { color: var(--m-fg); }
+.ph.now { background: var(--m-on-bg); color: var(--m-on-fg); border-color: var(--m-on-bd); }
+.body { display: grid; grid-template-columns: 18fr 82fr; gap: 1.4cqw; min-height: 0; }
+.left { display: grid; grid-template-rows: auto auto repeat(4, 1fr); gap: .8cqw; min-height: 0; }
+.pick { display: flex; align-items: center; justify-content: space-between; padding: .9cqw 1.2cqw; border-radius: var(--m-r);
+  border: var(--m-bw) solid var(--m-line); background: var(--m-panel); }
+.pick > div { min-width: 0; } .pick b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick small { color: var(--m-dim); font-size: 1.05cqw; display: block; }
+.pick b { font-weight: var(--m-wb); font-size: 1.45cqw; }
+.pick i { font-style: normal; color: var(--m-dim); font-size: 1.3cqw; }
+.step { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 3.4cqw; grid-template-areas: "m m" "a b"; gap: 1px; align-items: stretch; border-radius: var(--m-r);
+  border: var(--m-bw) solid var(--m-line); background: var(--m-panel); overflow: hidden; }
+.step .btn { display: grid; place-items: center; font-size: 2.4cqw; color: var(--m-btn-fg); background: var(--m-btn-bg); font-family: var(--m-num); }
+.step .btn:first-child { grid-area: a; } .step .btn:last-child { grid-area: b; }
+.step .mid { grid-area: m; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .1cqw; }
+.step .mid small { color: var(--m-lab); font-size: 1.05cqw; letter-spacing: var(--m-ls); }
+.step .mid b { font-family: var(--m-num); font-weight: var(--m-wn); font-size: 2.9cqw; font-variant-numeric: tabular-nums; line-height: 1; }
+.step .mid b em { font-style: normal; font-size: 1.2cqw; font-weight: 400; margin-left: .3cqw; opacity: .7; }
+
+.right { display: grid; grid-template-rows: auto auto 1fr auto; gap: .9cqw; min-height: 0; }
+.reads { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8cqw; }
+.read { padding: .8cqw 1.1cqw; border-radius: var(--m-r); border: var(--m-bw) solid var(--m-line); background: var(--m-panel); }
+.read small { color: var(--m-dim); font-size: 1.05cqw; display: flex; align-items: center; gap: .5cqw; }
+.read small::before { content: ""; width: .8cqw; height: .8cqw; border-radius: 50%; background: var(--c); }
+.read b { font-family: var(--m-num); font-weight: var(--m-wn); font-size: 2.3cqw; font-variant-numeric: tabular-nums; }
+.read b em { font-style: normal; font-size: 1.1cqw; font-weight: 400; opacity: .7; margin-left: .3cqw; }
+.chart { border-radius: var(--m-r); border: var(--m-bw) solid var(--m-line); background: var(--m-panel); min-height: 0; display: flex; }
+.chart svg { width: 100%; height: 100%; display: block; }
+.acts { display: grid; grid-template-columns: 1fr 3fr; gap: .9cqw; }
+.flush, .go { display: grid; place-items: center; border-radius: var(--m-r); padding: 1.5cqw; font-weight: var(--m-wb); }
+.flush { border: var(--m-bw) solid var(--m-line); background: var(--m-panel); color: var(--m-fg); font-size: 1.4cqw; }
+.go { background: var(--m-go-bg); color: var(--m-go-fg); font-size: 2cqw; border: var(--m-bw) solid var(--m-go-bd); letter-spacing: var(--m-ls); }
+
+/* D — glass */
+.m-d { --m-panel:rgba(255,255,255,.13); --m-line:rgba(255,255,255,.30); --m-fg:#fff; --m-dim:rgba(255,255,255,.70); --m-lab:rgba(255,255,255,.70); --m-ok:#9af2bf;
+  --m-on-bg:rgba(255,255,255,.36); --m-on-fg:#fff; --m-on-bd:rgba(255,255,255,.75); --m-on-dim:rgba(255,255,255,.8);
+  --m-btn-bg:rgba(255,255,255,.10); --m-btn-fg:#fff; --m-go-bg:rgba(255,255,255,.88); --m-go-fg:#1b2230; --m-go-bd:rgba(255,255,255,.9);
+  --m-r:1.7cqw; --m-bw:1px; --m-wb:600; --m-wn:500; --m-ls:0;
+  --m-font:-apple-system,"SF Pro Text","Noto Sans KR",sans-serif; --m-num:-apple-system,"SF Pro Display","Manrope","Noto Sans KR",sans-serif;
+  --cp:#86f2ae; --cf:#86c8ff; --ct:#ffa196; --cg:rgba(255,255,255,.14); --cx:rgba(255,255,255,.62);
+  background: radial-gradient(62cqw 52cqw at 10% 6%, #c47a3c 0%, transparent 62%), radial-gradient(56cqw 56cqw at 94% 18%, #3d6f9e 0%, transparent 64%),
+    radial-gradient(72cqw 60cqw at 58% 112%, #7b4160 0%, transparent 62%), #1b2230; }
+.m-d .bean, .m-d .pick, .m-d .step, .m-d .read, .m-d .chart, .m-d .ph, .m-d .flush, .m-d .viz, .m-d .gear, .m-d .go {
+  -webkit-backdrop-filter: blur(1.8cqw) saturate(170%); backdrop-filter: blur(1.8cqw) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(255,255,255,.08), 0 .6cqw 1.8cqw rgba(0,0,0,.20); }
+.m-d .chart { background: rgba(12,16,26,.30); }
+.m-d .go, .m-d .flush, .m-d .gear, .m-d .ph { border-radius: 99cqw; }
+.m-d .ph { padding-inline: 1.4cqw; }
+/* A — instrument panel */
+.m-a { --m-bg:#12161b; --m-panel:#1a2027; --m-line:#2b343e; --m-fg:#e4e9ee; --m-dim:#8492a0; --m-lab:#8492a0; --m-ok:#63cf93;
+  --m-on-bg:#232c36; --m-on-fg:#fff; --m-on-bd:#f0a53a; --m-on-dim:#aab5c0;
+  --m-btn-bg:#212932; --m-btn-fg:#c9d2da; --m-go-bg:#f0a53a; --m-go-fg:#1a1205; --m-go-bd:#f0a53a;
+  --m-r:.45cqw; --m-bw:1px; --m-wb:500; --m-wn:500; --m-ls:.08em;
+  --m-font:"IBM Plex Sans KR","Noto Sans KR",sans-serif; --m-num:"IBM Plex Mono",ui-monospace,monospace;
+  --cp:#63cf93; --cf:#5aa8ee; --ct:#ee6f6b; --cg:#27303a; --cx:#8492a0; }
+/* B — quiet, airy */
+.m-b { --m-bg:#eef0f3; --m-panel:#ffffff; --m-line:transparent; --m-fg:#161a20; --m-dim:#7a8490; --m-lab:#7a8490; --m-ok:#2f7d5b;
+  --m-on-bg:#161a20; --m-on-fg:#fff; --m-on-bd:transparent; --m-on-dim:#aeb6c0;
+  --m-btn-bg:transparent; --m-btn-fg:#161a20; --m-go-bg:#161a20; --m-go-fg:#fff; --m-go-bd:transparent;
+  --m-r:1.5cqw; --m-bw:1px; --m-wb:500; --m-wn:300; --m-ls:0;
+  --m-font:"Noto Sans KR",sans-serif; --m-num:"Manrope","Noto Sans KR",sans-serif;
+  --cp:#2f7d5b; --cf:#2d6fb3; --ct:#c9553f; --cg:#eceff2; --cx:#9aa3ad; }
+/* C — bold blocks */
+.m-c { --m-bg:#f0f0ec; --m-panel:#ffffff; --m-line:#111; --m-fg:#111; --m-dim:#444; --m-lab:#111; --m-ok:#111;
+  --m-on-bg:#111; --m-on-fg:#fff; --m-on-bd:#111; --m-on-dim:#ccc;
+  --m-btn-bg:rgba(0,0,0,.12); --m-btn-fg:#111; --m-go-bg:#111; --m-go-fg:#ffd21f; --m-go-bd:#111;
+  --m-r:0; --m-bw:.22cqw; --m-wb:900; --m-wn:900; --m-ls:.04em;
+  --m-font:"Noto Sans KR",sans-serif; --m-num:"Archivo","Noto Sans KR",sans-serif;
+  --cp:#0a8f5b; --cf:#1763d1; --ct:#e0452a; --cg:#dcdcd6; --cx:#444; }
+.m-c .step:nth-of-type(3) { background:#ff7a59; } .m-c .step:nth-of-type(4) { background:#b9c4ff; }
+.m-c .step:nth-of-type(5) { background:#6fe0c8; } .m-c .step:nth-of-type(6) { background:#ffd21f; }
+.m-c .step .mid b { font-size: 3.3cqw; }
+.m-b .step .mid b { font-size: 3.2cqw; }
+.m-b .step .btn { font-weight: 300; }
+</style>
+
+<div class="page">
+  <header>
+    <h1>스킨 시안 4가지</h1>
+    <p>네 화면은 배치와 내용이 같고 분위기만 다릅니다. 어느 쪽이 좋은지, 어느 쪽이 싫은지만 알려주세요. 섞어서 고르셔도 됩니다.</p>
+  </header>
+  <p class="note">고르기 위한 그림이라 눌러도 동작하지 않습니다. 원두 이름, 그라인더, 숫자는 모두 예시입니다. 화면 비율은 아이패드(4:3)에 맞췄고, 추출 중인 순간을 그렸습니다. 그래프의 세로 점선은 추출 단계가 바뀐 시점입니다.</p>
+
+  <section class="opt"><div class="opt-head"><span class="tag">D · 글래스 (새로 추가)</span><span class="desc">색이 번진 배경 위에 반투명 유리 면. 뒤가 비치고 가장자리에 빛이 도는 iOS 느낌.</span></div>
+    <div class="scroller"><div class="frame"><div class="mock m-d"></div></div></div></section>
+  <section class="opt"><div class="opt-head"><span class="tag">A · 계측기</span><span class="desc">어두운 바탕, 얇은 선, 숫자는 고정폭 글꼴. 그래프가 주인공인 장비 화면 느낌.</span></div>
+    <div class="scroller"><div class="frame"><div class="mock m-a"></div></div></div></section>
+  <section class="opt"><div class="opt-head"><span class="tag">B · 여백</span><span class="desc">밝은 바탕, 테두리 없이 둥근 면, 가늘고 큰 숫자. 조용하고 가전제품 같은 느낌.</span></div>
+    <div class="scroller"><div class="frame"><div class="mock m-b"></div></div></div></section>
+  <section class="opt"><div class="opt-head"><span class="tag">C · 굵게</span><span class="desc">굵은 테두리와 색 면, 아주 두꺼운 숫자. 멀리서도 값이 읽히고 손가락으로 누르기 쉬운 느낌.</span></div>
+    <div class="scroller"><div class="frame"><div class="mock m-c"></div></div></div></section>
+</div>
+
+<script>
+(function () {
+  function chart() {
+    var W = 640, H = 300, L = 34, R = 12, T = 14, B = 26, n = 60;
+    var x = function (t) { return L + (W - L - R) * t / 30; };
+    var y = function (v) { return H - B - (H - T - B) * v / 10; };
+    var P = [], F = [], Tm = [];
+    for (var i = 0; i <= n; i++) {
+      var t = 21 * i / n, p, f;
+      if (t < 5) { p = 3.2 * (1 - Math.exp(-t / 1.2)); f = 4.2 * Math.exp(-t / 2.2) + 0.3; }
+      else if (t < 8) { p = 3.2 + (9 - 3.2) * (1 - Math.exp(-(t - 5) / 0.8)); f = 0.6 + 0.5 * (t - 5); }
+      else { p = 9 - 0.16 * (t - 8) + 0.08 * Math.sin(t * 1.7); f = 2.1 + 0.02 * (t - 8) + 0.05 * Math.sin(t * 2.3); }
+      P.push([t, p]); F.push([t, f]); Tm.push([t, 9.3 - 0.25 * Math.exp(-t / 3) + 0.03 * Math.sin(t)]);
+    }
+    var path = function (a) { return a.map(function (d, i) { return (i ? "L" : "M") + x(d[0]).toFixed(1) + " " + y(d[1]).toFixed(1); }).join(""); };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="압력, 유량, 온도 그래프 예시">';
+    for (var v = 0; v <= 10; v += 2) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--cg)" stroke-width="1"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--cx)">' + v + '</text>';
+    for (var tt = 0; tt <= 30; tt += 5) s += '<text x="' + x(tt) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--cx)">' + tt + 's</text>';
+    [5, 8].forEach(function (b) { s += '<line x1="' + x(b) + '" x2="' + x(b) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--cx)" stroke-width="1" stroke-dasharray="4 4"/>'; });
+    [[Tm, "--ct", 1.6], [F, "--cf", 2.4], [P, "--cp", 2.4]].forEach(function (c) {
+      s += '<path d="' + path(c[0]) + '" fill="none" stroke="var(' + c[1] + ')" stroke-width="' + c[2] + '" stroke-linejoin="round" stroke-linecap="round"/>';
+      var e = c[0][c[0].length - 1]; s += '<circle cx="' + x(e[0]) + '" cy="' + y(e[1]) + '" r="3.5" fill="var(' + c[1] + ')"/>';
+    });
+    return s + '</svg>';
+  }
+  var step = function (l, v, u) { return '<div class="step"><div class="btn">−</div><div class="mid"><small>' + l + '</small><b>' + v + '<em>' + u + '</em></b></div><div class="btn">+</div></div>'; };
+  var read = function (l, v, u, c) { return '<div class="read" style="--c:var(' + c + ')"><small>' + l + '</small><b>' + v + '<em>' + u + '</em></b></div>'; };
+  var html =
+    '<div class="top"><div class="beans">' +
+      '<div class="bean on"><b>에스쇼콜라</b><span>모모스 · 중강배전</span></div>' +
+      '<div class="bean"><b>에티오피아 구지</b><span>리브레 · 약배전</span></div>' +
+      '<div class="bean"><b>디카페인 콜롬비아</b><span>프릳츠 · 중배전</span></div>' +
+      '<div class="bean add">+</div></div>' +
+      '<div class="status"><b>추출 중 · 21초</b><span>그룹 92.8°C · 물 1.2L</span></div>' +
+      '<div class="viz"><small>Visualizer</small><b>자동 업로드</b></div><div class="gear">⚙ 설정</div></div>' +
+    '<div class="body"><div class="left">' +
+      '<div class="pick"><div><small>프로파일</small><b>Turbo Shot</b></div><i>▾</i></div>' +
+      '<div class="pick"><div><small>그라인더</small><b>니치 제로</b></div><i>▾</i></div>' +
+      step("온도", "93.0", "°C") + step("분쇄도", "12.5", "") + step("원두량", "18.0", "g") + step("추출무게", "36.0", "g") +
+    '</div><div class="right"><div class="reads">' +
+      read("압력", "8.9", "bar", "--cp") + read("유량", "2.1", "mL/s", "--cf") + read("온도", "92.8", "°C", "--ct") + read("무게", "24.3", "/ 36 g", "--m-dim") +
+    '</div><div class="phases">' +
+      '<div class="ph done"><small>프리인퓨전</small><b>5.0초</b></div><div class="ph done"><small>압력 상승</small><b>3.0초</b></div>' +
+      '<div class="ph now"><small>추출</small><b>13.0초</b></div><div class="ph"><small>감압</small><b>대기</b></div>' +
+    '</div><div class="chart">' + chart() + '</div>' +
+    '<div class="acts"><div class="flush">플러시</div><div class="go">정지</div></div></div></div>';
+  document.querySelectorAll(".mock").forEach(function (m) { m.innerHTML = html; });
+})();
+</script>
