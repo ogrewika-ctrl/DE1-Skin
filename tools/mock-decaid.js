@@ -109,7 +109,9 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       else if (t < 5) { m.frame = 0; m.substate = 'preinfusion'; m.pressure = 3.2 * (1 - Math.exp(-t / 1.2)); m.flow = 4.2 * Math.exp(-t / 2.2) + 0.3; }
       else if (t < 8) { m.frame = 1; m.substate = 'pouring'; m.pressure = 3.2 + 5.8 * (1 - Math.exp(-(t - 5) / 0.8)); m.flow = 0.6 + 0.5 * (t - 5); }
       else { m.frame = Math.min(2, state.workflow.profile.steps.length - 1); m.substate = 'pouring'; m.pressure = 9 - 0.16 * (t - 8); m.flow = 2.1; }
-      if (t > 6 && !m.ending && m.state === 'espresso') state.scale.weight += 0.19;
+      const pouringIntoCup = t > 6 && !m.ending && m.state === 'espresso';
+      if (pouringIntoCup) state.scale.weight += 0.19;
+      state.scale.weightFlow = pouringIntoCup ? 1.9 : 0;
       const target = state.workflow.context.targetYield;
       if (m.state === 'espresso' && !m.ending && ((target > 0 && state.scale.weight >= target) || t >= 45)) m.ending = m.t;
     } else if (m.state === 'flush') {
@@ -117,7 +119,7 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       if (m.t >= 10) setMachineState('idle');
     }
     if (m.connected) send(sockets.snapshot, snapshot());
-    if (state.scale.connected) send(sockets.scale, { timestamp: new Date().toISOString(), weight: Number(state.scale.weight.toFixed(1)), batteryLevel: 85 });
+    if (state.scale.connected) send(sockets.scale, { timestamp: new Date().toISOString(), weight: Number(state.scale.weight.toFixed(1)), weightFlow: state.scale.weightFlow ?? 0, batteryLevel: 85 });
   };
   const timer = setInterval(tick, 100 / speed);
 

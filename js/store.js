@@ -13,7 +13,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   const state = {
     ready: false, connected: false, apiUp: true,
     machine: { state: 'idle', substate: 'idle', pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0, frame: 0 },
-    scale: { connected: false, weight: 0 },
+    scale: { connected: false, weight: 0, weightFlow: null },
     water: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
@@ -332,7 +332,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const t = (at - shotStart) / 1000;
       tracker.update(m.frame, t);
       state.shot.seconds = t;
-      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight });
+      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight, wf: state.scale.connected ? state.scale.weightFlow : null });
       state.shot.phases = tracker.phases();
       state.shot.boundaries = tracker.boundaries();
     } else if (m.state !== 'espresso' && was === 'espresso') {
@@ -370,7 +370,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     closers.push(api.stream('/machine/snapshot', onSnapshot, (s) => { state.apiUp = s === 'open'; emit(); }));
     closers.push(api.stream('/scale/snapshot', (msg) => {
       if ('status' in msg) state.scale.connected = msg.status === 'connected';
-      else if ('weight' in msg) { state.scale.connected = true; state.scale.weight = msg.weight; }
+      else if ('weight' in msg) { state.scale.connected = true; state.scale.weight = msg.weight; state.scale.weightFlow = msg.weightFlow ?? null; }
       emit();
     }));
     closers.push(api.stream('/devices', (msg) => {

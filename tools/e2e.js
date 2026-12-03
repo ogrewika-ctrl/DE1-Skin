@@ -111,6 +111,7 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', /프리인퓨전|추출 중/);
   await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 5, 'pressure rises', 6000);
   await until(async () => parseFloat(await text(page, '#r-weight .value')) > 5, 'weight rises', 6000);
+  await until(async () => parseFloat(await text(page, '#r-weight .value')) > 12, 'cup fills', 6000);
   await page.screenshot({ path: path.join(out, 'shot.png') });
   await page.click('#go');
   await expectText(page, '#go', '추출 시작');

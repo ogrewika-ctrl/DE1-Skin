@@ -173,7 +173,9 @@ test('a shot records a series, phases and boundaries, and keeps them afterwards'
   await until(() => !store.state.shot.running, 6000);
   const shot = store.state.shot;
   assert.ok(shot.series.length > 50);
-  assert.deepEqual(Object.keys(shot.series[0]), ['t', 'p', 'f', 'temp', 'w']);
+  assert.deepEqual(Object.keys(shot.series[0]), ['t', 'p', 'f', 'temp', 'w', 'wf']);
+  assert.ok(shot.series.some(d => d.wf > 1), 'weight flow from the scale is recorded');
+  assert.equal(shot.series[0].wf, 0);
   assert.deepEqual(shot.phases.map(p => p.name), ['프리인퓨전', '압력 상승', '추출']);
   assert.equal(shot.boundaries.length, 2);
   assert.ok(shot.boundaries[0] < shot.boundaries[1]);

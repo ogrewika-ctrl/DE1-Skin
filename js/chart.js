@@ -1,6 +1,6 @@
-// Shot chart on a 2D canvas: pressure and flow on the left 0–10 scale, temperature on a right 80–100 °C scale.
+// Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left 0–10 scale, temperature on a right 80–100 °C scale.
 
-const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
+const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
 const TEMP_MIN = 80;
 const TEMP_MAX = 100;
 
@@ -46,13 +46,16 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
     if (series.length === 0) return;
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath();
-    series.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    const points = series.filter((d) => typeof d[key] === 'number'); // no scale → no weight trace
+    if (points.length === 0) return;
+    points.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
     ctx.stroke();
-    const last = series[series.length - 1];
+    const last = points[points.length - 1];
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * 1.6, 0, Math.PI * 2); ctx.fill();
   };
   const clamp = (v) => y(Math.min(10, Math.max(0, v)));
   line('temp', COLORS.temp, 1.8, yTemp);
+  line('wf', COLORS.weight, 2.6, clamp);
   line('f', COLORS.flow, 2.6, clamp);
   line('p', COLORS.pressure, 2.6, clamp);
 }
