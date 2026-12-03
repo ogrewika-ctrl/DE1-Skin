@@ -343,6 +343,26 @@ await scenario('a grinder step can be a decimal, typed with a dot or a comma', {
   await expectText(page, '#grind .value', '7.75');
 });
 
+await scenario('edits the current profile and saves it under a new name', {}, async ({ page, mock }) => {
+  await page.click('#profile');
+  await page.click('#sheet [data-act="edit-profile"]');
+  assert.equal(await page.locator('#sheet .pe-row').count(), 3);
+  assert.equal(await page.inputValue('#pe-title'), 'Turbo Shot (수정)');
+  await page.locator('#sheet .pe-row').nth(1).locator('.pe-value').fill('20');
+  await page.click('#pe-save');
+  await expectText(page, '#pe-note', /2단계.*압력/);
+  await page.locator('#sheet .pe-row').nth(1).locator('.pe-value').fill('7');
+  await page.locator('#sheet .pe-row').nth(0).locator('.pe-seconds').fill('8');
+  await page.fill('#pe-title', 'Turbo 6');
+  await page.click('#pe-save');
+  await expectText(page, '#profile b', 'Turbo 6');
+  assert.equal(await page.locator('#sheet').isHidden(), true);
+  assert.equal(mock.state.workflow.profile.steps[1].pressure, 7);
+  assert.equal(mock.state.workflow.profile.steps[0].seconds, 8);
+  assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9);
+  await noOverflow(page);
+});
+
 await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {
   const first = await page.getAttribute('#app', 'data-bg');
   assert.equal(first, 'dawn');

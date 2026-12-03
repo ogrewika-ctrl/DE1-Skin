@@ -141,6 +141,12 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       merge(state.workflow, body ?? {}); return [200, state.workflow];
     }
     if (p === '/profiles' && method === 'GET') return [200, state.profiles];
+    if (p === '/profiles' && method === 'POST') {
+      if (!body?.profile?.title || !Array.isArray(body.profile.steps)) return [400, { error: 'invalid profile' }];
+      const rec = { id: `profile:new-${state.profiles.length + 1}`, profile: body.profile, parentId: body.parentId ?? null, isDefault: false, visibility: 'visible' };
+      state.profiles.push(rec);
+      return [201, rec];
+    }
     if (p === '/beans' && method === 'GET') return [200, visible(state.beans, url)];
     if (p === '/beans' && method === 'POST') {
       if (!body?.roaster || !body?.name) return [400, { error: 'roaster and name required' }];

@@ -364,3 +364,30 @@ test('toggleSimulation switches the simulated machine and scale on and off', asy
   assert.equal(store.state.simulated, false);
   assert.deepEqual(mock.state.settings.simulatedDevices, ['sensor']);
 });
+
+test('saveProfileCopy stores an edited copy as a new profile and selects it', async (t) => {
+  const { store, mock } = await setup(t);
+  const original = store.state.profileId;
+  const steps = store.state.workflow.profile.steps.map((s) => ({ value: String(s.pump === 'flow' ? s.flow : s.pressure), seconds: String(s.seconds), temperature: String(s.temperature) }));
+  steps[1].value = '7';
+  const res = await store.saveProfileCopy({ title: 'Turbo Shot 6bar', steps });
+  assert.deepEqual(res, { ok: true });
+  assert.equal(mock.state.profiles.length, 4);
+  const saved = mock.state.profiles.at(-1);
+  assert.equal(saved.profile.title, 'Turbo Shot 6bar');
+  assert.equal(saved.parentId, original);
+  assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9, 'the original is untouched');
+  assert.equal(mock.state.workflow.profile.title, 'Turbo Shot 6bar');
+  assert.equal(mock.state.workflow.profile.steps[1].pressure, 7);
+  assert.equal(store.state.profileId, saved.id);
+  assert.equal(store.state.tempDelta, 0);
+});
+
+test('saveProfileCopy refuses a name that is already used and bad values, saving nothing', async (t) => {
+  const { store, mock } = await setup(t);
+  const steps = store.state.workflow.profile.steps.map((s) => ({ value: String(s.pump === 'flow' ? s.flow : s.pressure), seconds: String(s.seconds), temperature: String(s.temperature) }));
+  assert.match((await store.saveProfileCopy({ title: 'Filter 3', steps })).error, /이미/);
+  steps[0].seconds = '999';
+  assert.match((await store.saveProfileCopy({ title: 'New', steps })).error, /시간/);
+  assert.equal(mock.state.profiles.length, 3);
+});

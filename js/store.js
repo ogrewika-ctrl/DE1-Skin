@@ -1,7 +1,7 @@
 // Application state and actions. No DOM. Talks to Decaid through the api object.
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, applyProfileEdits,
 } from './logic.js';
 
 const NS = 'de1-glass';
@@ -219,6 +219,26 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       }
       await sendWorkflow(patch);
     });
+  }
+
+  // Saves the profile in use, with the typed changes, as a new profile and selects it.
+  // The profile it started from is never changed. Returns { ok: true } or { error }.
+  async function saveProfileCopy(edits) {
+    if (!state.workflow?.profile) return { error: '편집할 프로파일이 없습니다.' };
+    const out = applyProfileEdits(state.workflow.profile, edits);
+    if (out.error) return out;
+    if (state.profiles.some((p) => p.title === out.profile.title)) return { error: '이미 같은 이름의 프로파일이 있습니다. 다른 이름을 적어 주세요.' };
+    try {
+      await flushPending();
+      const rec = await api.post('/profiles', { profile: out.profile, parentId: state.profileId });
+      const profile = rec?.profile ?? out.profile;
+      state.profiles.push({ id: rec.id, title: profile.title, profile });
+      let sent = false;
+      await choosing(async () => { sent = await sendWorkflow({ profile }); });
+      return sent ? { ok: true } : { error: '프로파일은 저장했지만 머신에 적용하지 못했습니다. 목록에서 다시 골라 주세요.' };
+    } catch {
+      return { error: '프로파일을 저장하지 못했습니다.' };
+    }
   }
 
   const beanContext = (bean) => ({
@@ -451,7 +471,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, adjust, set, selectBean, selectProfile, selectGrinder,
+    load, close, adjust, set, saveProfileCopy, selectBean, selectProfile, selectGrinder,
     start, stop, flush, toggleSleep, toggleSteam, toggleSimulation,
     addBean, editBean, archiveBean, addGrinder,
   };

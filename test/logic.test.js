@@ -118,3 +118,34 @@ test('machineStatus: a waking DE1 (idle + preparingForShot) is warming up, not r
   assert.equal(s.text, '예열 중');
   assert.equal(s.canStart, false);
 });
+
+const { applyProfileEdits } = await import('../js/logic.js');
+const sample = () => ({
+  version: '2', title: 'Base', target_weight: 36,
+  steps: [
+    { name: 'pre', pump: 'flow', flow: 4, pressure: 1, seconds: 5, temperature: 93, exit: { type: 'pressure', condition: 'over', value: 4 } },
+    { name: 'pour', pump: 'pressure', pressure: 9, seconds: 30, temperature: 92, limiter: { value: 3, range: 1 } },
+  ],
+});
+
+test('applyProfileEdits changes target, time and temperature and keeps everything else', () => {
+  const src = sample();
+  const out = applyProfileEdits(src, { title: ' Mine ', steps: [{ value: '3,5', seconds: '8', temperature: '94' }, { value: '6', seconds: '25.5', temperature: '90.5' }] });
+  assert.equal(out.error, undefined);
+  assert.equal(out.profile.title, 'Mine');
+  assert.deepEqual(out.profile.steps[0], { ...src.steps[0], flow: 3.5, seconds: 8, temperature: 94 });
+  assert.deepEqual(out.profile.steps[1], { ...src.steps[1], pressure: 6, seconds: 25.5, temperature: 90.5 });
+  assert.equal(src.steps[1].pressure, 9, 'the source is not modified');
+  assert.equal(out.profile.target_weight, 36);
+});
+
+test('applyProfileEdits refuses values outside what the machine accepts and names the step', () => {
+  const ok = [{ value: '4', seconds: '5', temperature: '93' }, { value: '9', seconds: '30', temperature: '92' }];
+  const bad = (i, patch) => applyProfileEdits(sample(), { title: 'X', steps: ok.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
+  assert.match(bad(1, { value: '13' }).error, /2단계.*압력/);
+  assert.match(bad(0, { value: '11' }).error, /1단계.*유량/);
+  assert.match(bad(0, { seconds: '200' }).error, /1단계.*시간/);
+  assert.match(bad(1, { temperature: '120' }).error, /2단계.*온도/);
+  assert.match(bad(1, { value: 'abc' }).error, /2단계.*압력/);
+  assert.match(applyProfileEdits(sample(), { title: '  ', steps: ok }).error, /이름/);
+});
