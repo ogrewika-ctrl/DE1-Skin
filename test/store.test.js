@@ -318,3 +318,36 @@ test('start is held back briefly after a shot ends, and a stop right after start
   assert.equal(mock.state.machine.state, 'idle', 'no second shot during the cooldown');
   await until(() => store.status().canStart, 1500);
 });
+
+// ---- typed values and settings plugin ----
+test('set writes a typed value for each field', async (t) => {
+  const { store, mock } = await setup(t);
+  assert.equal(store.set('dose', '17,35'), true);
+  assert.equal(store.set('yield', '40'), true);
+  assert.equal(store.set('grind', ' 2.25 '), true);
+  assert.equal(store.set('temp', '94.2'), true);
+  assert.equal(store.state.workflow.context.targetDoseWeight, 17.4);
+  assert.equal(store.state.workflow.context.targetYield, 40);
+  assert.equal(store.state.workflow.context.grinderSetting, '2.25');
+  assert.equal(store.state.tempDelta, 1.2);
+  await until(() => mock.state.workflow.context.grinderSetting === '2.25');
+  assert.deepEqual(temps(mock.state.workflow.profile), [94.2, 94.2, 94.2]);
+  assert.equal(mock.state.workflow.context.targetDoseWeight, 17.4);
+  assert.deepEqual(temps(mock.state.profiles[0].profile), [93, 93, 93]);
+});
+
+test('set refuses values that are not numbers or are out of range', async (t) => {
+  const { store } = await setup(t);
+  for (const [f, v] of [['dose', 'abc'], ['dose', ''], ['dose', '-1'], ['dose', '500'], ['yield', '1e9'], ['temp', '200'], ['temp', '20'], ['temp', 'x'], ['grind', '   ']]) {
+    assert.equal(store.set(f, v), false, `${f}=${v}`);
+  }
+  assert.equal(store.state.workflow.context.targetDoseWeight, 18);
+  assert.equal(store.state.tempDelta, 0);
+});
+
+test('the settings screen is offered only when its plugin is loaded', async (t) => {
+  const a = await setup(t);
+  assert.equal(a.store.state.settingsUi, false);
+  const b = await setup(t, { settingsPlugin: true });
+  assert.equal(b.store.state.settingsUi, true);
+});

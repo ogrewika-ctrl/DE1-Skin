@@ -156,11 +156,12 @@ export function mountUi(root, store, handlers = {}) {
     hold: () => { if (!store.status().sleeping) store.toggleSleep(); },
   });
   press(el.steam, { tap: () => store.toggleSteam() });
-  press(el.viz, { tap: () => handlers.onSettings?.() });
-  press(el.settings, { tap: () => handlers.onSettings?.(), hold: () => handlers.onSettingsMenu?.() });
+  press(el.viz, { tap: () => handlers.onVisualizer?.() });
+  press(el.settings, { tap: () => handlers.onSettingsMenu?.(), hold: () => handlers.onSettingsMenu?.() });
   press(el.profile, { tap: () => handlers.onPickProfile?.() });
   press(el.grinder, { tap: () => handlers.onPickGrinder?.() });
   for (const field of ['temp', 'grind', 'dose', 'yield']) {
+    press($(field).querySelector('.mid'), { tap: () => handlers.onEditValue?.(field) }); // tap the number to type it
     repeat($(field).querySelector('.minus'), () => store.adjust(field, -1));
     repeat($(field).querySelector('.plus'), () => store.adjust(field, 1));
   }

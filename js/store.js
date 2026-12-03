@@ -8,6 +8,9 @@ const NS = 'de1-glass';
 const STEPS = { temp: 0.5, dose: 0.1, yield: 0.5 };
 const TEMP_MIN = 60;
 const TEMP_MAX = 105;
+const DOSE_MAX = 100;
+const YIELD_MAX = 2000;
+const GRIND_MAX_LENGTH = 12;
 
 export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs = 2500, stopGuardMs = 700 } = {}) {
   const state = {
@@ -17,7 +20,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     water: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
-    visualizerAuto: null, steamOn: false,
+    visualizerAuto: null, steamOn: false, settingsUi: false,
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
     notice: null,
   };
@@ -132,6 +135,43 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       queue({ context: { targetYield: c.targetYield } });
     }
     emit();
+  }
+
+  // A value typed by hand. Returns false, changing nothing, when it is not usable.
+  function set(field, raw) {
+    if (!state.workflow || selecting) return false;
+    const text = String(raw ?? '').trim().replace(',', '.');
+    const c = context();
+    if (field === 'grind') {
+      if (!text || text.length > GRIND_MAX_LENGTH) return false;
+      c.grinderSetting = text;
+      queue({ context: { grinderSetting: text } });
+      emit();
+      return true;
+    }
+    if (!/^\d+(\.\d+)?$/.test(text)) return false;
+    const n = round(Number(text), 0.1);
+    if (field === 'temp') {
+      if (n < TEMP_MIN || n > TEMP_MAX) return false;
+      const base = baseProfile();
+      const from = profileTemperature(base ?? state.workflow.profile);
+      if (from === null) return false;
+      const delta = round(n - from, 0.1);
+      const next = shiftProfile(base ?? state.workflow.profile, delta);
+      if (base) state.tempDelta = delta;
+      state.workflow.profile = next;
+      queue({ profile: next });
+    } else if (field === 'dose') {
+      if (n > DOSE_MAX) return false;
+      c.targetDoseWeight = n;
+      queue({ context: { targetDoseWeight: n } });
+    } else if (field === 'yield') {
+      if (n > YIELD_MAX) return false;
+      c.targetYield = n;
+      queue({ context: { targetYield: n } });
+    } else return false;
+    emit();
+    return true;
   }
 
   // Values remembered for a bean + profile pair, as a workflow patch.
@@ -347,7 +387,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function load() {
     const safe = (p, fallback) => p.catch(() => fallback);
     // The lists must load: showing "no beans" after a failed read would invite registering them again.
-    const [workflow, profiles, beans, grinders, combosStored, steamStored, viz] = await Promise.all([
+    const [workflow, profiles, beans, grinders, combosStored, steamStored, viz, plugins] = await Promise.all([
       api.get('/workflow'),
       api.get('/profiles'),
       api.get('/beans'),
@@ -355,6 +395,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       readKv('combos'),
       readKv('steam'),
       safe(api.get('/plugins/visualizer.reaplugin/settings'), null),
+      safe(api.get('/plugins'), []),
     ]);
     state.profiles = (profiles ?? []).map((p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile }));
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
@@ -363,6 +404,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     combos = asObject(combosStored.value);
     combosLoaded = combosStored.ok;
     steamMemory = steamStored.value?.remembered ?? null;
+    // The settings screen is a separate plugin and is not always installed.
+    state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
     state.visualizerAuto = viz && typeof viz.AutoUpload === 'boolean' ? viz.AutoUpload : null;
     adopt(workflow);
     state.ready = true;
@@ -391,7 +434,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, adjust, selectBean, selectProfile, selectGrinder,
+    load, close, adjust, set, selectBean, selectProfile, selectGrinder,
     start, stop, flush, toggleSleep, toggleSteam,
     addBean, editBean, archiveBean, addGrinder,
   };

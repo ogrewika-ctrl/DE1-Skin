@@ -1,9 +1,9 @@
 // Pickers, menus and registration dialogs shown over the main screen.
-import { ROAST_LEVELS } from './logic.js';
+import { ROAST_LEVELS, profileTemperature } from './logic.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner) {
@@ -93,17 +93,51 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline }) {
     });
   }
 
-  function settingsMenu() {
-    const panel = open(`<h2>더 보기</h2><div class="list">${
-      item('설정 열기', 'data-act="settings"')}${item('Streamline 스킨으로 전환 (프로파일 편집, 샷 기록)', 'data-act="streamline"')}</div><small id="menu-note"></small>`);
+  const OUTSIDE = '이 기능은 Decaid 앱 안에서만 됩니다.';
+
+  // `intro` explains why the menu opened (for example from the Visualizer chip).
+  function settingsMenu(intro = '') {
+    const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
+      store.state.settingsUi ? item('설정 화면 열기', 'data-act="settings"') : ''}${
+      item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
+      item('Streamline 스킨으로 전환 (프로파일 편집, 샷 기록)', 'data-act="streamline"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
-      if (act === 'streamline' && switchToStreamline() === false) {
-        panel.querySelector('#menu-note').textContent = '스킨 전환은 Decaid 앱 안에서만 됩니다. 브라우저에서는 Decaid 설정에서 스킨을 바꿔 주세요.';
+      if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
+        panel.querySelector('#menu-note').textContent = OUTSIDE;
       }
     });
   }
 
-  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, close };
+  const visualizerMenu = () => settingsMenu('Visualizer 계정과 자동 업로드는 Decaid 대시보드의 Plugins에서 설정합니다.');
+
+  const FIELDS = {
+    temp: { title: '온도 (°C)', hint: '60–105 사이의 숫자', read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
+    grind: { title: '분쇄도', hint: '그라인더 눈금 그대로', read: (s) => s.workflow.context?.grinderSetting ?? '' },
+    dose: { title: '원두량 (g)', hint: '0–100 사이의 숫자', read: (s) => (s.workflow.context?.targetDoseWeight ?? 0).toFixed(1) },
+    yield: { title: '추출무게 (g)', hint: '숫자. 0이면 저울 자동 정지를 끕니다', read: (s) => (s.workflow.context?.targetYield ?? 0).toFixed(1) },
+  };
+
+  function valueForm(field) {
+    const f = FIELDS[field];
+    if (!f || !store.state.workflow) return;
+    const panel = open(`<h2>${f.title}</h2>
+      <label>${f.hint}<input id="value-input" type="text" inputmode="decimal" autocomplete="off" value="${esc(f.read(store.state))}"></label>
+      <p class="hint" id="value-note"></p>
+      ${actions('value-save')}`);
+    const input = panel.querySelector('#value-input');
+    input.focus();
+    input.select();
+    const save = () => {
+      if (store.set(field, input.value)) return close();
+      panel.querySelector('#value-note').textContent = field === 'grind' ? '값을 입력해 주세요.' : `${f.hint}를 입력해 주세요.`;
+      input.focus();
+    };
+    panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
+    panel.querySelector('#value-save').addEventListener('click', save);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  }
+
+  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerMenu, valueForm, close };
 }

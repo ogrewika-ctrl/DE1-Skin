@@ -67,8 +67,9 @@ const merge = (base, patch) => {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1 } = {}) {
+export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false } = {}) {
   const state = seedState(seed);
+  state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : [])];
   const fail = [];
   const sockets = { snapshot: new Set(), scale: new Set(), devices: new Set(), water: new Set() };
   const send = (set, msg) => { const s = JSON.stringify(msg); for (const ws of set) if (ws.readyState === 1) ws.send(s); };
@@ -176,7 +177,10 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/machine/waterLevels' && method === 'GET') return [200, state.water];
     if (p === '/devices' && method === 'GET') return [200, devices().devices];
     if (p === '/plugins/visualizer.reaplugin/settings' && method === 'GET') return [200, state.visualizer];
-    if (p === '/plugins/settings.reaplugin/ui' && method === 'GET') return [200, { mock: 'settings page' }];
+    if (p === '/plugins' && method === 'GET') return [200, state.plugins];
+    if (p === '/plugins/settings.reaplugin/ui' && method === 'GET') {
+      return state.plugins.some(x => x.id === 'settings.reaplugin' && x.loaded) ? [200, { mock: 'settings page' }] : [404, { error: 'plugin with settings.reaplugin not loaded' }];
+    }
     if (p === '/scale/tare' && method === 'PUT') { state.scale.weight = 0; return [200, {}]; }
     return [404, { error: `no route ${method} ${p}` }];
   };

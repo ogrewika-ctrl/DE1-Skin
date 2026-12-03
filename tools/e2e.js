@@ -249,6 +249,52 @@ await scenario('offers Streamline from a long press on settings', {}, async ({ p
   await expectText(page, '#sheet', /Decaid 앱 안에서만/);
 });
 
+await scenario('settings offers the dashboard when the settings plugin is missing', {}, async ({ page }) => {
+  const url = page.url();
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="dashboard"]', /대시보드/);
+  assert.equal(await page.locator('#sheet [data-act="settings"]').count(), 0);
+  await page.click('#sheet [data-act="dashboard"]');
+  await expectText(page, '#sheet', /Decaid 앱 안에서만/);
+  assert.equal(page.url(), url);
+});
+
+await scenario('settings offers its screen when the plugin is loaded', { settingsPlugin: true }, async ({ page }) => {
+  await page.click('#settings');
+  assert.equal(await page.locator('#sheet [data-act="settings"]').count(), 1);
+});
+
+await scenario('the Visualizer chip explains where to set it up', {}, async ({ page }) => {
+  const url = page.url();
+  await page.click('#viz');
+  await expectText(page, '#sheet', /Plugins/);
+  assert.equal(page.url(), url);
+});
+
+await scenario('typing a value after tapping the number', {}, async ({ page, mock }) => {
+  await page.click('#dose .mid');
+  assert.equal(await page.inputValue('#value-input'), '18.0');
+  await page.fill('#value-input', '17.3');
+  await page.click('#value-save');
+  await expectText(page, '#dose .value', /^17\.3/);
+  await until(() => mock.state.workflow.context.targetDoseWeight === 17.3, 'dose reached the mock');
+  await page.click('#temp .mid');
+  await page.fill('#value-input', '94');
+  await page.click('#value-save');
+  await expectText(page, '#temp .value', /^94\.0/);
+  await page.click('#grind .mid');
+  await page.fill('#value-input', '2.25');
+  await page.click('#value-save');
+  await expectText(page, '#grind .value', '2.25');
+  await page.click('#yield .mid');
+  await page.fill('#value-input', 'abc');
+  await page.click('#value-save');
+  assert.equal(await page.locator('#sheet').isVisible(), true);
+  await expectText(page, '#sheet', /숫자/);
+  await page.click('#sheet [data-act="cancel"]');
+  await expectText(page, '#yield .value', /^36\.0/);
+});
+
 await browser.close();
 console.log(results.join('\n'));
 console.log(failed ? `\n${failed} scenario(s) failed` : '\nall scenarios passed');

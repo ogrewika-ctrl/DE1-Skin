@@ -17,10 +17,13 @@ const openSettings = () => {
 // Inside the Decaid app `window.decentApp.switchSkin` performs the switch; in a plain browser it does nothing.
 const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.decentApp.switchSkin('streamline.js') : false);
 
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline });
+const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
+
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard });
 mountUi(root, store, {
-  onSettings: openSettings,
-  onSettingsMenu: sheets.settingsMenu,
+  onSettingsMenu: () => sheets.settingsMenu(),
+  onVisualizer: sheets.visualizerMenu,
+  onEditValue: sheets.valueForm,
   onPickProfile: sheets.pickProfile,
   onPickGrinder: sheets.pickGrinder,
   onAddBean: () => sheets.beanForm(),

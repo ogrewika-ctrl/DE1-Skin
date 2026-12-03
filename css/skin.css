@@ -147,3 +147,7 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 @media (prefers-reduced-motion: no-preference) {
   .go, .bean, .ph, .chip, .step button { transition: background-color .15s; }
 }
+
+.hint { margin: 0; color: var(--dim); font-size: calc(var(--u) * 1.15); line-height: 1.4; }
+.hint:empty { display: none; }
+.step .mid { cursor: pointer; }
