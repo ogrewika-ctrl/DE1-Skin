@@ -177,6 +177,12 @@ await scenario('registers a bean through the dialog', {}, async ({ page, mock })
   assert.equal(await page.locator('#sheet').isHidden(), true);
 });
 
+await scenario('keeps the bean form above the on-screen keyboard', {}, async ({ page }) => {
+  await page.click('#beans [data-add]');
+  const bottom = await page.locator('#bean-save').evaluate((n) => n.getBoundingClientRect().bottom / innerHeight);
+  assert.ok(bottom < 0.55, `save button sits at ${Math.round(bottom * 100)}% of the screen height`);
+});
+
 await scenario('refuses a bean without a name', {}, async ({ page, mock }) => {
   await page.click('#beans [data-add]');
   await page.fill('#bean-roaster', '리브레');

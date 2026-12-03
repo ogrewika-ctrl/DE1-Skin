@@ -127,7 +127,7 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 [hidden] { display: none !important; }
 
 /* ---- sheets (pickers, dialogs, menus) ---- */
-.sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(8, 10, 16, .45); padding: calc(var(--u) * 4); }
+.sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; background: rgba(8, 10, 16, .45); padding: calc(var(--u) * 4); /* top-aligned: the on-screen keyboard covers the lower half */ }
 .panel { width: min(calc(var(--u) * 46), 100%); max-height: 100%; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: rgba(40, 48, 66, .78); border: 1px solid var(--glass-edge);
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(170%); backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(170%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 calc(var(--u) * 2) calc(var(--u) * 5) rgba(0, 0, 0, .4); }

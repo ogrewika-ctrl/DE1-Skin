@@ -111,3 +111,10 @@ test('axisMax starts at 30 and grows by tens', () => {
   assert.equal(L.axisMax(30), 40);
   assert.equal(L.axisMax(47), 50);
 });
+
+const { machineStatus } = await import('../js/logic.js');
+test('machineStatus: a waking DE1 (idle + preparingForShot) is warming up, not ready', () => {
+  const s = machineStatus({ connected: true, state: 'idle', substate: 'preparingForShot' });
+  assert.equal(s.text, '예열 중');
+  assert.equal(s.canStart, false);
+});

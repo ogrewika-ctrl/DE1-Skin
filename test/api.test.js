@@ -41,9 +41,9 @@ test('a failed request rejects with the status', async (t) => {
   await api.put('/workflow', { context: { targetDoseWeight: 2 } });
 });
 
-test('store round-trips JSON and 404s on a missing key', async (t) => {
+test('store round-trips JSON and answers null for a missing key', async (t) => {
   const { api } = await setup(t);
-  await assert.rejects(api.get('/store/de1-glass/combos'), (e) => e.status === 404);
+  assert.equal(await api.get('/store/de1-glass/combos'), null);
   await api.post('/store/de1-glass/combos', { a: 1 });
   assert.deepEqual(await api.get('/store/de1-glass/combos'), { a: 1 });
 });

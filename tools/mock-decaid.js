@@ -93,8 +93,8 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
 
   const setMachineState = (s) => {
     const m = state.machine;
-    m.state = s; m.t = 0; m.frame = 0; m.pressure = 0; m.flow = 0;
-    m.substate = s === 'espresso' ? 'preinfusion' : 'idle';
+    m.state = s; m.t = 0; m.frame = 0; m.pressure = 0; m.flow = 0; m.ending = 0;
+    m.substate = s === 'espresso' ? 'preparingForShot' : 'idle';
     if (s === 'espresso') state.scale.weight = 0;
   };
 
@@ -102,13 +102,16 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     const m = state.machine;
     if (m.state === 'espresso') {
       m.t += 0.1;
-      const t = m.t;
-      if (t < 5) { m.frame = 0; m.substate = 'preinfusion'; m.pressure = 3.2 * (1 - Math.exp(-t / 1.2)); m.flow = 4.2 * Math.exp(-t / 2.2) + 0.3; }
+      // Like a real DE1: 2 s of heating before water flows, 1 s of tail after pouring is done.
+      const t = m.t - 2;
+      if (m.ending) { m.substate = 'pouringDone'; m.pressure = 0; m.flow = 0; if (m.t - m.ending >= 1) setMachineState('idle'); }
+      else if (t < 0) { m.frame = 0; m.substate = 'preparingForShot'; }
+      else if (t < 5) { m.frame = 0; m.substate = 'preinfusion'; m.pressure = 3.2 * (1 - Math.exp(-t / 1.2)); m.flow = 4.2 * Math.exp(-t / 2.2) + 0.3; }
       else if (t < 8) { m.frame = 1; m.substate = 'pouring'; m.pressure = 3.2 + 5.8 * (1 - Math.exp(-(t - 5) / 0.8)); m.flow = 0.6 + 0.5 * (t - 5); }
       else { m.frame = Math.min(2, state.workflow.profile.steps.length - 1); m.substate = 'pouring'; m.pressure = 9 - 0.16 * (t - 8); m.flow = 2.1; }
-      if (t > 6) state.scale.weight += 0.19;
+      if (t > 6 && !m.ending && m.state === 'espresso') state.scale.weight += 0.19;
       const target = state.workflow.context.targetYield;
-      if ((target > 0 && state.scale.weight >= target) || t >= 45) setMachineState('idle');
+      if (m.state === 'espresso' && !m.ending && ((target > 0 && state.scale.weight >= target) || t >= 45)) m.ending = m.t;
     } else if (m.state === 'flush') {
       m.t += 0.1; m.flow = 6;
       if (m.t >= 10) setMachineState('idle');
@@ -158,7 +161,7 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     }
     if ((m = p.match(/^\/store\/([^/]+)\/([^/]+)$/))) {
       const key = `${m[1]}/${m[2]}`;
-      if (method === 'GET') return key in state.store ? [200, state.store[key]] : [404, { error: 'not found' }];
+      if (method === 'GET') return key in state.store ? [200, state.store[key]] : [200, null]; // real Decaid answers a missing key with null
       if (method === 'POST') { state.store[key] = body; return [200, body]; }
       if (method === 'DELETE') { delete state.store[key]; return [200, { deleted: true }]; }
     }

@@ -84,6 +84,12 @@ const STATE_TEXT = {
   cleaning: ['세척 중', 'busy'],
   descaling: ['디스케일링 중', 'busy'],
   needsWater: ['물 부족', 'warn'],
+  busy: ['머신 작업 중', 'busy'],
+  airPurge: ['공기 빼는 중', 'busy'],
+  skipStep: ['단계 건너뛰는 중', 'busy'],
+  calibration: ['보정 중', 'busy'],
+  selfTest: ['자가 점검 중', 'busy'],
+  fwUpgrade: ['펌웨어 업데이트 중', 'busy'],
   error: ['머신 오류', 'warn'],
 };
 
@@ -92,6 +98,10 @@ export function machineStatus({ connected, state, substate, shotSeconds }) {
   if (state === 'espresso') {
     const label = substate === 'preinfusion' ? '프리인퓨전' : substate === 'preparingForShot' ? '추출 준비' : '추출 중';
     return { text: `${label} · ${Math.floor(shotSeconds ?? 0)}초`, tone: 'busy', canStart: false, canFlush: false, sleeping: false };
+  }
+  // A DE1 that is still warming up reports idle with this substate.
+  if (state === 'idle' && substate === 'preparingForShot') {
+    return { text: '예열 중', tone: 'busy', canStart: false, canFlush: true, sleeping: false };
   }
   const [text, tone] = STATE_TEXT[state] ?? [String(state ?? '상태 모름'), 'busy'];
   const idle = state === 'idle';

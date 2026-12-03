@@ -205,3 +205,114 @@ test('addGrinder registers with its step and selects it', async (t) => {
   store.adjust('grind', 1);
   assert.equal(store.state.workflow.context.grinderSetting, '3');
 });
+
+// ---- final review fixes ----
+const slowPuts = (api, ms, log = []) => {
+  const put = api.put;
+  api.put = async (...a) => {
+    if (a[0] === '/workflow') { await new Promise(r => setTimeout(r, ms)); const r = await put(...a); log.push('workflow'); return r; }
+    log.push(a[0]);
+    return put(...a);
+  };
+  return log;
+};
+
+test('a scheduled wake (schedIdle) counts as ready', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.state.connected);
+  mock.control.setMachineState('schedIdle');
+  await new Promise(r => setTimeout(r, 250)); // a few snapshots carry the new state
+  assert.equal(store.status().text, '준비됨');
+  assert.equal(store.status().canStart, true);
+  await store.start();
+  await until(() => mock.state.machine.state === 'espresso');
+});
+
+test('the shot clock ignores pre-shot heating and the tail after pouring', async (t) => {
+  const { store, mock } = await setup(t, { speed: 40 });
+  await until(() => store.state.connected);
+  let early = 0, sawPrep = false, atDone = null, afterDone = null;
+  store.subscribe((s) => {
+    if (s.machine.state !== 'espresso') return;
+    if (s.machine.substate === 'preparingForShot') { sawPrep = true; if (s.shot.series.length) early++; }
+    if (s.machine.substate === 'pouringDone') { atDone ??= s.shot.series.length; afterDone = s.shot.series.length; }
+  });
+  await store.start();
+  await until(() => store.state.shot.running);
+  await until(() => !store.state.shot.running, 8000);
+  assert.equal(sawPrep, true, 'mock went through preparingForShot');
+  assert.equal(early, 0, 'no samples while heating');
+  assert.ok(atDone > 0 && atDone === afterDone, `no samples after pouring is done (${atDone} → ${afterDone})`);
+  assert.ok(store.state.shot.series[0].t < 0.05, 'clock starts at the first pour sample');
+});
+
+test('a tap during a profile change does not undo the change', async (t) => {
+  const { store, mock, api } = await setup(t);
+  slowPuts(api, 150);
+  const leva = store.state.profiles.find(p => p.title === "Damian's LM Leva").id;
+  const done = store.selectProfile(leva);
+  await new Promise(r => setTimeout(r, 40));
+  store.adjust('temp', 1);
+  await done;
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(mock.state.workflow.profile.title, "Damian's LM Leva");
+  assert.deepEqual(temps(mock.state.workflow.profile), [88, 88, 88, 88]);
+  assert.equal(store.state.workflow.profile.title, "Damian's LM Leva");
+});
+
+test('start waits for a save that is still in flight', async (t) => {
+  const { store, mock, api } = await setup(t);
+  await until(() => store.state.connected);
+  const log = slowPuts(api, 200);
+  store.adjust('dose', 1);
+  await new Promise(r => setTimeout(r, 80)); // debounce has fired, PUT is in flight
+  await store.start();
+  assert.deepEqual(log, ['workflow', '/machine/state/espresso']);
+  assert.equal(mock.state.workflow.context.targetDoseWeight, 18.1);
+});
+
+test('a failed read of the remembered values does not wipe them on the next shot', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null, speed: 40 });
+  const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
+  const store = createStore(api, { debounceMs: 30, noticeMs: 10000 });
+  t.after(async () => { store.close(); await mock.close(); });
+  mock.state.store['de1-glass/combos'] = { 'bean-2|Filter 3': { dose: 15 }, 'bean-3|Turbo Shot': { dose: 17 } };
+  mock.control.failNext(/combos/);
+  await store.load();
+  await until(() => store.state.connected);
+  await store.start();
+  await until(() => 'bean-1|Turbo Shot' in mock.state.store['de1-glass/combos']);
+  assert.deepEqual(Object.keys(mock.state.store['de1-glass/combos']).sort(), ['bean-1|Turbo Shot', 'bean-2|Filter 3', 'bean-3|Turbo Shot']);
+});
+
+test('load fails as a whole when the bean list cannot be read', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null });
+  const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
+  const store = createStore(api);
+  t.after(async () => { store.close(); await mock.close(); });
+  mock.control.failNext(/\/beans$/);
+  await assert.rejects(store.load());
+  assert.equal(store.state.ready, false);
+  await store.load();
+  assert.equal(store.state.beans.length, 3);
+});
+
+test('start is held back briefly after a shot ends, and a stop right after start is ignored', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null });
+  const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
+  const store = createStore(api, { debounceMs: 30, cooldownMs: 400, stopGuardMs: 300 });
+  t.after(async () => { store.close(); await mock.close(); });
+  await store.load();
+  await until(() => store.state.connected);
+  await store.start();
+  await until(() => store.state.machine.state === 'espresso');
+  await store.stop();
+  assert.equal(mock.state.machine.state, 'espresso', 'double tap does not stop the shot');
+  await new Promise(r => setTimeout(r, 320));
+  await store.stop();
+  await until(() => store.state.machine.state === 'idle');
+  assert.equal(store.status().canStart, false);
+  await store.start();
+  assert.equal(mock.state.machine.state, 'idle', 'no second shot during the cooldown');
+  await until(() => store.status().canStart, 1500);
+});

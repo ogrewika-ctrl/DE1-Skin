@@ -9,7 +9,7 @@ const STEPS = { temp: 0.5, dose: 0.1, yield: 0.5 };
 const TEMP_MIN = 60;
 const TEMP_MAX = 105;
 
-export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
+export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs = 2500, stopGuardMs = 700 } = {}) {
   const state = {
     ready: false, connected: false, apiUp: true,
     machine: { state: 'idle', substate: 'idle', pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0, frame: 0 },
@@ -27,7 +27,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
   let combos = {};
   let steamMemory = null;
   let tracker = createPhaseTracker([]);
-  let shotStart = 0;
+  let shotStart = null;    // time of the first pour sample of the running shot
+  let shotEndedAt = 0;
+  let startedAt = 0;
+  let combosLoaded = false;
+  let chain = Promise.resolve(true); // workflow requests go out one at a time, in order
+  let inflight = 0;
+  let selecting = 0;       // a bean/profile/grinder choice is being saved
   let pending = null;      // accumulated workflow patch waiting to be sent
   let pendingTimer = null;
   let noticeTimer = null;
@@ -62,7 +68,14 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
     emit();
   }
 
-  async function sendWorkflow(patch) {
+  function sendWorkflow(patch) {
+    inflight++;
+    const sent = chain.then(() => putWorkflow(patch)).finally(() => { inflight--; });
+    chain = sent;
+    return sent;
+  }
+
+  async function putWorkflow(patch) {
     try {
       const wf = await api.put('/workflow', patch);
       if (!pending) adopt(wf);
@@ -87,14 +100,14 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
 
   async function flushPending() {
     clearTimeout(pendingTimer);
-    if (!pending) return true;
+    if (!pending) return inflight ? chain : true;
     const patch = pending;
     pending = null;
     return sendWorkflow(patch);
   }
 
   function adjust(field, dir) {
-    if (!state.workflow) return;
+    if (!state.workflow || selecting) return;
     const c = context();
     if (field === 'temp') {
       const base = baseProfile() ?? state.workflow.profile;
@@ -134,28 +147,38 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
     return { tempDelta: combo.tempDelta ?? 0, context: ctx };
   }
 
+  // While a choice is being saved the steppers are ignored, so a tap cannot send the old values back.
+  async function choosing(fn) {
+    selecting++;
+    try { await fn(); } finally { selecting--; }
+  }
+
   async function selectProfile(id) {
     const entry = state.profiles.find((p) => p.id === id);
     if (!entry) return;
-    await flushPending();
-    const remembered = recall(state.beanId, entry.profile);
-    const tempDelta = remembered?.tempDelta ?? 0;
-    const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
-    await sendWorkflow({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
+    await choosing(async () => {
+      await flushPending();
+      const remembered = recall(state.beanId, entry.profile);
+      const tempDelta = remembered?.tempDelta ?? 0;
+      const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
+      await sendWorkflow({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
+    });
   }
 
   async function selectBean(id) {
     const bean = state.beans.find((b) => b.id === id);
     if (!bean) return;
-    await flushPending();
-    const patch = { context: beanContext(bean) };
-    const base = baseProfile();
-    const remembered = recall(id, base);
-    if (remembered) {
-      Object.assign(patch.context, remembered.context);
-      if (base) patch.profile = shiftProfile(base, remembered.tempDelta);
-    }
-    await sendWorkflow(patch);
+    await choosing(async () => {
+      await flushPending();
+      const patch = { context: beanContext(bean) };
+      const base = baseProfile();
+      const remembered = recall(id, base);
+      if (remembered) {
+        Object.assign(patch.context, remembered.context);
+        if (base) patch.profile = shiftProfile(base, remembered.tempDelta);
+      }
+      await sendWorkflow(patch);
+    });
   }
 
   const beanContext = (bean) => ({
@@ -167,14 +190,21 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
   async function selectGrinder(id) {
     const g = state.grinders.find((x) => x.id === id);
     if (!g) return;
-    await flushPending();
-    await sendWorkflow({ context: { grinderId: g.id, grinderModel: g.model } });
+    await choosing(async () => {
+      await flushPending();
+      await sendWorkflow({ context: { grinderId: g.id, grinderModel: g.model } });
+    });
   }
 
-  const status = () => machineStatus({
-    connected: state.connected && state.apiUp, state: state.machine.state,
-    substate: state.machine.substate, shotSeconds: state.shot.seconds,
-  });
+  const status = () => {
+    const st = machineStatus({
+      connected: state.connected && state.apiUp, state: state.machine.state,
+      substate: state.machine.substate, shotSeconds: state.shot.seconds,
+    });
+    // Just after a shot ends the button under the finger turns from Stop into Start; hold it back briefly.
+    if (Date.now() - shotEndedAt < cooldownMs) st.canStart = false;
+    return st;
+  };
 
   async function requestState(next) {
     try { await api.put(`/machine/state/${next}`); return true; }
@@ -184,9 +214,11 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
   async function start() {
     if (!status().canStart) return;
     if (!(await flushPending())) return;
+    startedAt = Date.now();
     await requestState('espresso');
   }
-  const stop = () => requestState('idle');
+  // A second tap landing right after Start is a double tap, not a stop.
+  const stop = async () => (Date.now() - startedAt < stopGuardMs ? false : requestState('idle'));
   async function flush() {
     if (state.machine.state === 'flush') return requestState('idle');
     if (status().canFlush) return requestState('flush');
@@ -256,10 +288,30 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
     } catch { notify('그라인더를 등록하지 못했습니다.'); }
   }
 
+  // A missing key is "nothing stored" (404 or null); any other failure is "unknown".
+  async function readKv(key) {
+    try { return { ok: true, value: await api.get(`/store/${NS}/${key}`) }; }
+    catch (e) { return e.status === 404 ? { ok: true, value: null } : { ok: false, value: null }; }
+  }
+  const asObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+  async function saveCombo() {
+    combos[comboKey(state.beanId, profileTitle())] = makeCombo(state);
+    if (!combosLoaded) {
+      // The stored values could not be read earlier. Never write over them unseen.
+      const stored = await readKv('combos');
+      if (!stored.ok) return;
+      combos = { ...asObject(stored.value), ...combos };
+      combosLoaded = true;
+    }
+    api.post(`/store/${NS}/combos`, combos).catch(() => {});
+  }
+
   function onSnapshot(snap) {
     const m = state.machine;
     const was = m.state;
-    m.state = snap.state?.state ?? m.state;
+    const raw = snap.state?.state ?? m.state;
+    m.state = raw === 'schedIdle' ? 'idle' : raw; // schedIdle: idle after a scheduled wake
     m.substate = snap.state?.substate ?? m.substate;
     m.pressure = snap.pressure ?? 0;
     m.flow = snap.flow ?? 0;
@@ -269,22 +321,23 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
     const at = Date.parse(snap.timestamp) || Date.now();
 
     if (m.state === 'espresso' && was !== 'espresso') {
-      shotStart = at;
+      shotStart = null;
       tracker = createPhaseTracker((state.workflow?.profile?.steps ?? []).map((s) => s.name ?? ''));
       state.shot = { running: true, seconds: 0, series: [], phases: [], boundaries: [] };
-      if (state.workflow) {
-        combos[comboKey(state.beanId, profileTitle())] = makeCombo(state);
-        api.post(`/store/${NS}/combos`, combos).catch(() => {});
-      }
+      if (state.workflow) saveCombo();
     }
-    if (m.state === 'espresso') {
+    // The clock runs only while water is on the puck: not during the heating before, nor the tail after.
+    if (m.state === 'espresso' && (m.substate === 'preinfusion' || m.substate === 'pouring')) {
+      if (shotStart === null) shotStart = at;
       const t = (at - shotStart) / 1000;
       tracker.update(m.frame, t);
       state.shot.seconds = t;
       state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight });
       state.shot.phases = tracker.phases();
       state.shot.boundaries = tracker.boundaries();
-    } else if (was === 'espresso') {
+    } else if (m.state !== 'espresso' && was === 'espresso') {
+      shotEndedAt = Date.now();
+      setTimeout(emit, cooldownMs + 20);
       state.shot.running = false;
       state.shot.phases = tracker.phases().map((p) => (p.status === 'now' ? { ...p, status: 'done' } : p));
     }
@@ -293,21 +346,23 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000 } = {}) {
 
   async function load() {
     const safe = (p, fallback) => p.catch(() => fallback);
+    // The lists must load: showing "no beans" after a failed read would invite registering them again.
     const [workflow, profiles, beans, grinders, combosStored, steamStored, viz] = await Promise.all([
       api.get('/workflow'),
-      safe(api.get('/profiles'), []),
-      safe(api.get('/beans'), []),
-      safe(api.get('/grinders'), []),
-      safe(api.get(`/store/${NS}/combos`), {}),
-      safe(api.get(`/store/${NS}/steam`), null),
+      api.get('/profiles'),
+      api.get('/beans'),
+      api.get('/grinders'),
+      readKv('combos'),
+      readKv('steam'),
       safe(api.get('/plugins/visualizer.reaplugin/settings'), null),
     ]);
     state.profiles = (profiles ?? []).map((p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile }));
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
     state.beans = (beans ?? []).map((b, i) => toBean(b, (batches[i] ?? []).at(-1)));
     state.grinders = (grinders ?? []).map((g) => ({ id: g.id, model: g.model, step: g.settingSmallStep ?? 0.5 }));
-    combos = combosStored && typeof combosStored === 'object' ? combosStored : {};
-    steamMemory = steamStored?.remembered ?? null;
+    combos = asObject(combosStored.value);
+    combosLoaded = combosStored.ok;
+    steamMemory = steamStored.value?.remembered ?? null;
     state.visualizerAuto = viz && typeof viz.AutoUpload === 'boolean' ? viz.AutoUpload : null;
     adopt(workflow);
     state.ready = true;
