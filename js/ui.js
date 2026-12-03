@@ -79,6 +79,7 @@ export function mountUi(root, store, handlers = {}) {
     attr(el.status, 'data-tone', st.tone);
     const facts = [];
     if (s.connected) facts.push(`그룹 ${fixed(s.machine.groupTemp)}°C`);
+    if (s.simulated) facts.push('가상 기기');
     if (s.water !== null) facts.push(`물 ${fixed(s.water, 0)}`);
     txt(el.status.querySelector('span'), facts.join(' · '));
     txt(el.steam.querySelector('b'), s.steamOn ? '켜짐' : '꺼짐');

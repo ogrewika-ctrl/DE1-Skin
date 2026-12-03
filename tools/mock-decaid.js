@@ -69,6 +69,8 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 
 export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false } = {}) {
   const state = seedState(seed);
+  state.settings = { simulatedDevices: [] };
+  state.scans = 0;
   state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : [])];
   const fail = [];
   const sockets = { snapshot: new Set(), scale: new Set(), devices: new Set(), water: new Set() };
@@ -178,6 +180,9 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/devices' && method === 'GET') return [200, devices().devices];
     if (p === '/plugins/visualizer.reaplugin/settings' && method === 'GET') return [200, state.visualizer];
     if (p === '/plugins' && method === 'GET') return [200, state.plugins];
+    if (p === '/settings' && method === 'GET') return [200, state.settings];
+    if (p === '/settings' && method === 'POST') { Object.assign(state.settings, body); return [200, state.settings]; }
+    if (p === '/devices/scan' && method === 'GET') { state.scans++; return [200, []]; }
     if (p === '/plugins/settings.reaplugin/ui' && method === 'GET') {
       return state.plugins.some(x => x.id === 'settings.reaplugin' && x.loaded) ? [200, { mock: 'settings page' }] : [404, { error: 'plugin with settings.reaplugin not loaded' }];
     }

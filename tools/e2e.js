@@ -17,8 +17,9 @@ const results = [];
 let failed = 0;
 
 async function scenario(name, opts, fn) {
-  const { allowFailure, ...mockOpts } = opts;
+  const { allowFailure, prepare, ...mockOpts } = opts;
   const mock = await startMock({ port: 0, skinPort: 0, skinDir: root, speed: 5, ...mockOpts });
+  prepare?.(mock);
   const page = await browser.newPage({ viewport: { width: 1366, height: 1024 } });
   const errors = [];
   // A missing key in the key-value store answers 404 by design; everything else must load.
@@ -293,6 +294,67 @@ await scenario('typing a value after tapping the number', {}, async ({ page, moc
   await expectText(page, '#sheet', /숫자/);
   await page.click('#sheet [data-act="cancel"]');
   await expectText(page, '#yield .value', /^36\.0/);
+});
+
+const manyProfiles = (mock) => {
+  const base = mock.state.profiles[0].profile;
+  for (let i = 1; i <= 80; i++) mock.state.profiles.push({ id: `extra-${i}`, profile: { ...base, title: `Extra Profile ${String(i).padStart(2, '0')}` } });
+};
+
+await scenario('a long profile list scrolls inside the screen and can be searched', { prepare: manyProfiles }, async ({ page, mock }) => {
+  await page.click('#profile');
+  assert.equal(await page.locator('#sheet .item').count(), 83);
+  const box = await page.locator('#sheet .panel').evaluate((n) => { const r = n.getBoundingClientRect(); return [r.bottom, innerHeight]; });
+  assert.ok(box[0] <= box[1], `panel ends at ${box[0]} of ${box[1]}`);
+  const list = await page.locator('#sheet .list').evaluate((n) => [n.scrollHeight, n.clientHeight]);
+  assert.ok(list[0] > list[1], 'the list scrolls');
+  await page.locator('#sheet .item:has-text("Extra Profile 80")').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#sheet .item:has-text("Extra Profile 80")').isVisible(), true);
+  await page.fill('#list-search', 'profile 07');
+  assert.equal(await page.locator('#sheet .item:visible').count(), 1);
+  await page.click('#sheet .item:visible');
+  await expectText(page, '#profile b', 'Extra Profile 07');
+});
+
+await scenario('the menu switches the simulated machine on', {}, async ({ page, mock }) => {
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="simulate"]', /가상 머신.*켜기/);
+  await page.click('#sheet [data-act="simulate"]');
+  await until(() => mock.state.settings.simulatedDevices.includes('machine'), 'simulation enabled');
+  await expectText(page, '#notice', /가상/);
+  await expectText(page, '#status span', /가상/);
+});
+
+await scenario('a grinder step can be a decimal, typed with a dot or a comma', {}, async ({ page, mock }) => {
+  await page.click('#grinder');
+  await page.click('#sheet [data-act="add-grinder"]');
+  await page.fill('#grinder-model', 'EK43');
+  await page.fill('#grinder-step', 'abc');
+  await page.click('#grinder-save');
+  assert.equal(await page.locator('#sheet').isVisible(), true);
+  await page.fill('#grinder-step', '0,25');
+  await page.click('#grinder-save');
+  await expectText(page, '#grinder b', 'EK43');
+  assert.equal(mock.state.grinders.at(-1).settingSmallStep, 0.25);
+  await page.click('#grind .mid');
+  await page.fill('#value-input', '7.5');
+  await page.click('#value-save');
+  await page.click('#grind .plus');
+  await expectText(page, '#grind .value', '7.75');
+});
+
+await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {
+  const first = await page.getAttribute('#app', 'data-bg');
+  assert.equal(first, 'dawn');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="background"]');
+  const second = await page.getAttribute('#app', 'data-bg');
+  assert.notEqual(second, first);
+  const image = await page.locator('#app').evaluate((n) => getComputedStyle(n).backgroundImage);
+  assert.ok(image.includes('gradient'), 'the new background is drawn');
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  assert.equal(await page.getAttribute('#app', 'data-bg'), second);
 });
 
 await browser.close();

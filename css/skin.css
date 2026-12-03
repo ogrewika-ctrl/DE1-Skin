@@ -41,11 +41,7 @@ b { font-weight: 600; }
   height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(var(--u) * 1.4);
   padding: max(calc(var(--u) * 1.6), env(safe-area-inset-top)) max(calc(var(--u) * 1.6), env(safe-area-inset-right))
            max(calc(var(--u) * 1.6), env(safe-area-inset-bottom)) max(calc(var(--u) * 1.6), env(safe-area-inset-left));
-  background:
-    radial-gradient(62vw 52vw at 10% 6%, #c47a3c 0%, transparent 62%),
-    radial-gradient(56vw 56vw at 94% 18%, #3d6f9e 0%, transparent 64%),
-    radial-gradient(72vw 60vw at 58% 112%, #7b4160 0%, transparent 62%),
-    var(--base);
+  background: var(--bg, var(--base));
 }
 
 .glass, .bean, .ph {
@@ -129,11 +125,13 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 
 /* ---- sheets (pickers, dialogs, menus) ---- */
 .sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; background: rgba(8, 10, 16, .45); padding: calc(var(--u) * 4); /* top-aligned: the on-screen keyboard covers the lower half */ }
-.panel { width: min(calc(var(--u) * 46), 100%); max-height: 100%; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: rgba(40, 48, 66, .78); border: 1px solid var(--glass-edge);
+.panel { width: min(calc(var(--u) * 46), 100%); max-height: calc(100vh - var(--u) * 8); /* a fixed limit, so a long list scrolls inside the panel */ display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: rgba(40, 48, 66, .78); border: 1px solid var(--glass-edge);
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(170%); backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(170%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 calc(var(--u) * 2) calc(var(--u) * 5) rgba(0, 0, 0, .4); }
 .panel h2 { margin: 0; font-size: calc(var(--u) * 1.7); font-weight: 600; }
-.panel .list { display: flex; flex-direction: column; gap: calc(var(--u) * .6); overflow-y: auto; min-height: 0; }
+.panel .list { display: flex; flex-direction: column; gap: calc(var(--u) * .6); overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+.panel .list .item { flex: none; }
+.panel .item[hidden] { display: none; }
 .panel .item { background: rgba(255, 255, 255, .10); border: 1px solid transparent; border-radius: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.2) calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 .panel .item.on { background: var(--glass-fill-strong); border-color: rgba(255, 255, 255, .7); }
 .panel .item.danger { color: #ffb4a8; }
@@ -151,3 +149,22 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .hint { margin: 0; color: var(--dim); font-size: calc(var(--u) * 1.15); line-height: 1.4; }
 .hint:empty { display: none; }
 .step .mid { cursor: pointer; }
+
+/* ---- backgrounds behind the glass (chosen in the settings menu) ----
+   Glass reads best over large, soft changes in brightness within one colour family. */
+#app[data-bg="dawn"] { --bg:
+  radial-gradient(46vw 38vw at 62% 36%, rgba(170, 190, 225, .16) 0%, transparent 70%),
+  radial-gradient(70vw 60vw at 12% 0%, #51688f 0%, transparent 65%),
+  radial-gradient(60vw 60vw at 100% 100%, #2f4a63 0%, transparent 62%),
+  #141a26; }
+#app[data-bg="espresso"] { --bg:
+  radial-gradient(46vw 38vw at 64% 34%, rgba(255, 205, 150, .12) 0%, transparent 70%),
+  radial-gradient(70vw 60vw at 10% 0%, #8a5a34 0%, transparent 64%),
+  radial-gradient(60vw 60vw at 100% 100%, #4a3024 0%, transparent 62%),
+  #17120f; }
+#app[data-bg="aurora"] { --bg:
+  radial-gradient(62vw 52vw at 10% 6%, #c47a3c 0%, transparent 62%),
+  radial-gradient(56vw 56vw at 94% 18%, #3d6f9e 0%, transparent 64%),
+  radial-gradient(72vw 60vw at 58% 112%, #7b4160 0%, transparent 62%),
+  var(--base); }
+#app[data-bg="plain"] { --bg: linear-gradient(160deg, #262d3b 0%, #141922 100%); }

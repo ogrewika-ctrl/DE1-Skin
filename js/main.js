@@ -19,7 +19,23 @@ const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.
 
 const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
 
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard });
+// Background behind the glass. Remembered on this device only.
+const BACKGROUNDS = [['dawn', '새벽'], ['espresso', '에스프레소'], ['aurora', '오로라'], ['plain', '단색']];
+const BG_KEY = 'de1-glass-bg';
+const background = {
+  name: () => BACKGROUNDS.find(([id]) => id === root.dataset.bg)?.[1] ?? '',
+  next() {
+    const at = BACKGROUNDS.findIndex(([id]) => id === root.dataset.bg);
+    root.dataset.bg = BACKGROUNDS[(at + 1) % BACKGROUNDS.length][0];
+    try { localStorage.setItem(BG_KEY, root.dataset.bg); } catch { /* private mode: not remembered */ }
+  },
+};
+try {
+  const saved = localStorage.getItem(BG_KEY);
+  if (BACKGROUNDS.some(([id]) => id === saved)) root.dataset.bg = saved;
+} catch { /* keep the default */ }
+
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onVisualizer: sheets.visualizerMenu,

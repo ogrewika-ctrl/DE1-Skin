@@ -3,7 +3,7 @@ import { ROAST_LEVELS, profileTemperature } from './logic.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner) {
@@ -18,9 +18,17 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
 
   function pickProfile() {
     const s = store.state;
-    const panel = open(`<h2>프로파일</h2><div class="list">${
-      s.profiles.map((p) => item(p.title, `data-id="${esc(p.id)}"`, p.id === s.profileId ? 'on' : '')).join('')
+    const sorted = [...s.profiles].sort((a, b) => a.title.localeCompare(b.title));
+    const panel = open(`<h2>프로파일</h2>${
+      sorted.length > 8 ? '<input id="list-search" type="search" placeholder="이름으로 찾기" autocomplete="off" autocapitalize="off">' : ''
+    }<div class="list">${
+      sorted.map((p) => item(p.title, `data-id="${esc(p.id)}"`, p.id === s.profileId ? 'on' : '')).join('')
     }</div>`);
+    panel.querySelector('#list-search')?.addEventListener('input', (e) => {
+      const want = e.target.value.trim().toLowerCase();
+      for (const b of panel.querySelectorAll('.item')) b.hidden = !b.textContent.toLowerCase().includes(want);
+    });
+    panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
     panel.addEventListener('click', (e) => {
       const id = e.target.closest('.item')?.dataset.id;
       if (!id) return;
@@ -47,14 +55,20 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
   function grinderForm() {
     const panel = open(`<h2>그라인더 추가</h2>
       <label>이름<input id="grinder-model" type="text" autocomplete="off" autocapitalize="off"></label>
-      <label>분쇄도를 한 번 누를 때 바뀌는 폭<input id="grinder-step" type="number" inputmode="decimal" min="0.01" step="any" value="0.5"></label>
+      <label>+/−를 한 번 누를 때 바뀌는 분쇄도 (예: 1, 0.5, 0.1, 0.25)<input id="grinder-step" type="text" inputmode="decimal" autocomplete="off" value="0.5"></label>
+      <p class="hint" id="grinder-note"></p>
       ${actions('grinder-save')}`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
     panel.querySelector('#grinder-save').addEventListener('click', () => {
       const model = panel.querySelector('#grinder-model').value.trim();
-      const step = Number(panel.querySelector('#grinder-step').value);
+      // A plain text field: number fields reject a comma or a dot depending on the device's language.
+      const typed = panel.querySelector('#grinder-step').value.trim().replace(',', '.');
+      const step = /^\d+(\.\d+)?$/.test(typed) ? Number(typed) : NaN;
       if (!model) return panel.querySelector('#grinder-model').focus();
-      if (!(step > 0)) return panel.querySelector('#grinder-step').focus();
+      if (!(step > 0 && step <= 100)) {
+        panel.querySelector('#grinder-note').textContent = '0보다 큰 숫자를 입력해 주세요. 소수점도 됩니다.';
+        return panel.querySelector('#grinder-step').focus();
+      }
       close();
       store.addGrinder({ model, step });
     });
@@ -100,10 +114,14 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
       store.state.settingsUi ? item('설정 화면 열기', 'data-act="settings"') : ''}${
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
-      item('Streamline 스킨으로 전환 (프로파일 편집, 샷 기록)', 'data-act="streamline"')}</div><p class="hint" id="menu-note"></p>`);
+      item('Streamline 스킨으로 전환 (프로파일 편집, 샷 기록)', 'data-act="streamline"')}${
+      store.state.simulated === null ? '' : item(store.state.simulated ? '가상 머신·저울 끄기' : '가상 머신·저울 켜기 (머신 없이 시험)', 'data-act="simulate"')}${
+      item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
+      if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
+      if (act === 'simulate') { close(); store.toggleSimulation(); return; }
       if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
         panel.querySelector('#menu-note').textContent = OUTSIDE;
       }
