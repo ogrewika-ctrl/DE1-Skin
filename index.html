@@ -46,6 +46,42 @@
 
   <div id="notice" class="notice" role="status" hidden></div>
   <div id="sheet" class="sheet" hidden></div>
+
+  <!-- Profile editor. The arrangement follows the classic DE1 app's Advanced editor. -->
+  <div id="editor" class="editor" hidden>
+    <header class="ed-top">
+      <h2>프로파일 편집</h2>
+      <label class="ed-name glass"><small>프로파일 이름</small><input id="ed-title" type="text" autocomplete="off" autocapitalize="off"></label>
+    </header>
+    <div class="ed-body">
+      <div class="ed-left">
+        <section id="ed-steps" class="ed-steps glass">
+          <h3>추출 단계</h3>
+          <div id="ed-list" class="ed-list"></div>
+          <div class="ed-tools">
+            <button id="ed-del" type="button" class="round" aria-label="이 단계 지우기"></button>
+            <button id="ed-add" type="button" class="round" aria-label="단계 추가"></button>
+          </div>
+          <label class="ed-step-name"><small>단계 이름</small><input id="ed-step-name" type="text" autocomplete="off" autocapitalize="off"></label>
+        </section>
+        <section id="ed-graph" class="ed-graph"><canvas id="ed-preview"></canvas></section>
+      </div>
+      <div id="ed-panels" class="ed-panels"></div>
+    </div>
+    <footer class="ed-foot">
+      <div class="seg tabs"><button id="ed-tab-steps" type="button">단계</button><button id="ed-tab-limits" type="button">한계</button></div>
+      <p id="ed-error" class="ed-error" role="alert"></p>
+      <button id="ed-cancel" type="button" class="btn glass">취소</button>
+      <button id="ed-ok" type="button" class="btn primary">저장</button>
+    </footer>
+    <div id="ed-type" class="ed-type" hidden>
+      <div class="panel" role="dialog" aria-modal="true">
+        <h2 id="ed-type-label"></h2>
+        <input id="ed-input" type="text" inputmode="decimal" autocomplete="off">
+        <div class="row"><button id="ed-type-cancel" type="button" class="btn">취소</button><button id="ed-type-ok" type="button" class="btn primary">확인</button></div>
+      </div>
+    </div>
+  </div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

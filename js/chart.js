@@ -59,3 +59,55 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
   line('f', COLORS.flow, 2.6, clamp);
   line('p', COLORS.pressure, 2.6, clamp);
 }
+
+// Profile preview for the editor: the goals of each step over time (pressure, flow on 0–12; temperature as °C / 10).
+export function drawPreview(canvas, view, selected = -1) {
+  const ratio = globalThis.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const font = Math.max(10, Math.round(w / 34));
+  const left = font * 2.2, right = font * .8, top = font * .9, bottom = font * .9;
+  const total = Math.max(1, view.total);
+  const MAX = 12;
+  const x = (t) => left + (w - left - right) * (t / total);
+  const y = (v) => h - bottom - (h - top - bottom) * (Math.min(MAX, Math.max(0, v)) / MAX);
+
+  ctx.font = `${font}px -apple-system, "SF Pro Text", "Noto Sans KR", sans-serif`;
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.lineWidth = 1;
+  for (let v = 0; v <= MAX; v += 2) {
+    ctx.strokeStyle = COLORS.grid; ctx.beginPath(); ctx.moveTo(left, y(v)); ctx.lineTo(w - right, y(v)); ctx.stroke();
+    if (v) { ctx.fillStyle = COLORS.text; ctx.fillText(String(v), left - font * .5, y(v)); }
+  }
+  ctx.strokeStyle = COLORS.grid;
+  for (const b of view.boundaries) { ctx.beginPath(); ctx.moveTo(x(b), top); ctx.lineTo(x(b), h - bottom); ctx.stroke(); }
+  // the selected step, lightly marked
+  const seg = view.temperature.find((s) => s.i === selected);
+  if (seg) {
+    ctx.fillStyle = 'rgba(255,255,255,.07)';
+    ctx.fillRect(x(seg.t0), top, x(seg.t1) - x(seg.t0), h - top - bottom);
+  }
+
+  const lines = (segments, color, scale = 1) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    let lastEnd = null;
+    for (const s of segments) {
+      if (lastEnd !== null && lastEnd === s.t0) ctx.lineTo(x(s.t0), y(s.v0 * scale)); // joined to the step before: draw the jump
+      else ctx.moveTo(x(s.t0), y(s.v0 * scale));
+      ctx.lineTo(x(s.t1), y(s.v1 * scale));
+      lastEnd = s.t1;
+    }
+    ctx.stroke();
+  };
+  lines(view.temperature, COLORS.temp, 0.1);
+  lines(view.flow, COLORS.flow);
+  lines(view.pressure, COLORS.pressure);
+}

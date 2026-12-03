@@ -1,7 +1,8 @@
 // Application state and actions. No DOM. Talks to Decaid through the api object.
+import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, applyProfileEdits,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker,
 } from './logic.js';
 
 const NS = 'de1-glass';
@@ -221,20 +222,27 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     });
   }
 
-  // Saves the profile in use, with the typed changes, as a new profile and selects it.
-  // The profile it started from is never changed. Returns { ok: true } or { error }.
-  async function saveProfileCopy(edits) {
-    if (!state.workflow?.profile) return { error: '편집할 프로파일이 없습니다.' };
-    const out = applyProfileEdits(state.workflow.profile, edits);
-    if (out.error) return out;
-    if (state.profiles.some((p) => p.title === out.profile.title)) return { error: '이미 같은 이름의 프로파일이 있습니다. 다른 이름을 적어 주세요.' };
+  // Saves a profile from the editor and puts it in use. Returns { ok: true } or { error }.
+  // A built-in profile is never changed: its edit is saved as a new profile under a new name.
+  async function saveProfile(edited) {
+    const profile = JSON.parse(JSON.stringify(edited ?? {}));
+    profile.title = String(profile.title ?? '').trim();
+    const bad = profileProblem(profile);
+    if (bad) return { error: bad };
+    const current = state.profiles.find((p) => p.id === state.profileId) ?? null;
+    const sameName = current?.title === profile.title;
+    if (sameName && current.isDefault) return { error: '기본 프로파일은 덮어쓸 수 없습니다. 이름을 바꿔서 저장해 주세요.' };
+    if (!sameName && state.profiles.some((p) => p.title === profile.title)) return { error: '이미 같은 이름의 프로파일이 있습니다. 다른 이름을 적어 주세요.' };
     try {
       await flushPending();
-      const rec = await api.post('/profiles', { profile: out.profile, parentId: state.profileId });
-      const profile = rec?.profile ?? out.profile;
-      state.profiles.push({ id: rec.id, title: profile.title, profile });
+      const rec = sameName
+        ? await api.put(`/profiles/${current.id}`, { profile })
+        : await api.post('/profiles', { profile, parentId: current?.id ?? null });
+      const entry = { id: rec?.id ?? current?.id, title: profile.title, profile: rec?.profile ?? profile, isDefault: false };
+      if (sameName) state.profiles[state.profiles.indexOf(current)] = entry; // the id changes with the content
+      else state.profiles.push(entry);
       let sent = false;
-      await choosing(async () => { sent = await sendWorkflow({ profile }); });
+      await choosing(async () => { sent = await sendWorkflow({ profile: entry.profile }); });
       return sent ? { ok: true } : { error: '프로파일은 저장했지만 머신에 적용하지 못했습니다. 목록에서 다시 골라 주세요.' };
     } catch {
       return { error: '프로파일을 저장하지 못했습니다.' };
@@ -433,7 +441,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       safe(api.get('/plugins'), []),
       safe(api.get('/settings'), null),
     ]);
-    state.profiles = (profiles ?? []).map((p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile }));
+    state.profiles = (profiles ?? []).map((p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile, isDefault: p.isDefault === true }));
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
     state.beans = (beans ?? []).map((b, i) => toBean(b, (batches[i] ?? []).at(-1)));
     state.grinders = (grinders ?? []).map((g) => ({ id: g.id, model: g.model, step: g.settingSmallStep ?? 0.5 }));
@@ -471,7 +479,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, adjust, set, saveProfileCopy, selectBean, selectProfile, selectGrinder,
+    load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
     start, stop, flush, toggleSleep, toggleSteam, toggleSimulation,
     addBean, editBean, archiveBean, addGrinder,
   };

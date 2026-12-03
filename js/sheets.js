@@ -3,7 +3,7 @@ import { ROAST_LEVELS, profileTemperature } from './logic.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, onEditProfile }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -21,7 +21,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const sorted = [...s.profiles].sort((a, b) => a.title.localeCompare(b.title));
     const panel = open(`<h2>프로파일</h2>${
       sorted.length > 8 ? '<input id="list-search" type="search" placeholder="이름으로 찾기" autocomplete="off" autocapitalize="off">' : ''
-    }<button type="button" class="btn" data-act="edit-profile">지금 프로파일 편집 (새 이름으로 저장)</button><div class="list">${
+    }<button type="button" class="btn" data-act="edit-profile">지금 프로파일 편집</button><div class="list">${
       sorted.map((p) => item(p.title, `data-id="${esc(p.id)}"`, p.id === s.profileId ? 'on' : '')).join('')
     }</div>`);
     panel.querySelector('#list-search')?.addEventListener('input', (e) => {
@@ -30,45 +30,11 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
     panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
     panel.addEventListener('click', (e) => {
-      if (e.target.closest('[data-act="edit-profile"]')) return profileEditor();
+      if (e.target.closest('[data-act="edit-profile"]')) { close(); return onEditProfile(); }
       const id = e.target.closest('.item')?.dataset.id;
       if (!id) return;
       close();
       store.selectProfile(id);
-    });
-  }
-
-  // Step targets, times and temperatures of the profile in use. Saved as a new profile.
-  function profileEditor() {
-    const profile = store.state.workflow?.profile;
-    if (!profile) return;
-    const taken = new Set(store.state.profiles.map((p) => p.title));
-    let title = `${profile.title} (수정)`;
-    for (let n = 2; taken.has(title); n++) title = `${profile.title} (수정 ${n})`;
-    const cell = (cls, value, label) => `<input class="${cls}" type="text" inputmode="decimal" autocomplete="off" aria-label="${label}" value="${esc(value ?? '')}">`;
-    const panel = open(`<h2>프로파일 편집</h2>
-      <label>새 이름<input id="pe-title" type="text" autocomplete="off" value="${esc(title)}"></label>
-      <p class="hint">원본은 그대로 두고 새 프로파일로 저장합니다. 단계 추가·삭제와 종료 조건은 Streamline에서 합니다.</p>
-      <div class="pe-head"><span>단계</span><span>목표</span><span>시간 (초)</span><span>온도 (°C)</span></div>
-      <div class="list">${(profile.steps ?? []).map((s, i) => {
-        const flow = s.pump === 'flow';
-        return `<div class="pe-row"><span class="pe-name"><b>${i + 1}. ${esc(s.name || `단계 ${i + 1}`)}</b><small>${flow ? '유량 mL/s' : '압력 bar'}</small></span>${
-          cell('pe-value', flow ? s.flow : s.pressure, flow ? '유량' : '압력')}${cell('pe-seconds', s.seconds, '시간')}${cell('pe-temp', s.temperature, '온도')}</div>`;
-      }).join('')}</div>
-      <p class="hint" id="pe-note"></p>
-      ${actions('pe-save')}`, 'wide');
-    panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
-    const save = panel.querySelector('#pe-save');
-    save.addEventListener('click', async () => {
-      const steps = [...panel.querySelectorAll('.pe-row')].map((row) => ({
-        value: row.querySelector('.pe-value').value, seconds: row.querySelector('.pe-seconds').value, temperature: row.querySelector('.pe-temp').value,
-      }));
-      save.disabled = true;
-      const res = await store.saveProfileCopy({ title: panel.querySelector('#pe-title').value, steps });
-      if (res.ok) return close();
-      save.disabled = false;
-      const note = panel.querySelector('#pe-note');
-      if (note) note.textContent = res.error;
     });
   }
 

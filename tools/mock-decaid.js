@@ -7,14 +7,14 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
+// Same shape Decaid returns for a step.
 const step = (name, temperature, pump, value, seconds) => ({
-  name, temperature, sensor: 'water', pump, transition: 'fast',
-  pressure: pump === 'pressure' ? value : 0, flow: pump === 'flow' ? value : 0, seconds,
-  exit_type: 0, exit_condition: seconds,
+  name, pump, transition: 'fast', exit: null, volume: 0, seconds, weight: 0, temperature, sensor: 'coffee',
+  [pump === 'flow' ? 'flow' : 'pressure']: value, limiter: null,
 });
 const profile = (title, temp, steps, weight) => ({
   version: '2', title, author: 'Decent', notes: '', beverage_type: 'espresso',
-  steps: steps.map(([n, p, v, s]) => step(n, temp, p, v, s)), target_volume: 0, target_weight: weight, tank_temperature: 0,
+  steps: steps.map(([n, p, v, s]) => step(n, temp, p, v, s)), target_volume: 0, target_weight: weight, target_volume_count_start: 0, tank_temperature: 0,
 });
 
 function seedState(seed) {
@@ -141,6 +141,14 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       merge(state.workflow, body ?? {}); return [200, state.workflow];
     }
     if (p === '/profiles' && method === 'GET') return [200, state.profiles];
+    if ((m = p.match(/^\/profiles\/([^/]+)$/)) && method === 'PUT') {
+      const rec = state.profiles.find(x => x.id === decodeURIComponent(m[1]));
+      if (!rec) return [404, { error: 'not found' }];
+      if (rec.isDefault) return [400, { error: 'Cannot modify default profile content' }];
+      if (!body?.profile?.title || !Array.isArray(body.profile.steps)) return [400, { error: 'invalid profile' }];
+      rec.profile = body.profile;
+      return [200, rec];
+    }
     if (p === '/profiles' && method === 'POST') {
       if (!body?.profile?.title || !Array.isArray(body.profile.steps)) return [400, { error: 'invalid profile' }];
       const rec = { id: `profile:new-${state.profiles.length + 1}`, profile: body.profile, parentId: body.parentId ?? null, isDefault: false, visibility: 'visible' };

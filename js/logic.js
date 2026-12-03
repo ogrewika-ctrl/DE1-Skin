@@ -137,37 +137,3 @@ export function createPhaseTracker(stepNames) {
 export function axisMax(tSeconds) {
   return Math.max(30, (Math.floor(tSeconds / 10) + 1) * 10);
 }
-
-// ---- profile editing ----
-// What a DE1 step accepts. [min, max, label, unit]
-const STEP_LIMITS = {
-  pressure: [0, 12, '압력', 'bar'],
-  flow: [0, 10, '유량', 'mL/s'],
-  seconds: [0, 127, '시간', '초'],
-  temperature: [20, 105, '온도', '°C'],
-};
-const typedNumber = (raw) => {
-  const text = String(raw ?? '').trim().replace(',', '.');
-  return /^\d+(\.\d+)?$/.test(text) ? round(Number(text), 0.1) : NaN;
-};
-
-// Returns { profile } with a new title and each step's target, time and temperature replaced,
-// or { error } naming the first value that cannot be used. Every other field is kept as it is.
-export function applyProfileEdits(profile, { title, steps }) {
-  const name = String(title ?? '').trim();
-  if (!name) return { error: '프로파일 이름을 입력해 주세요.' };
-  const copy = JSON.parse(JSON.stringify(profile));
-  copy.title = name;
-  for (let i = 0; i < (copy.steps ?? []).length; i++) {
-    const step = copy.steps[i];
-    const target = step.pump === 'flow' ? 'flow' : 'pressure';
-    const typed = { [target]: steps?.[i]?.value, seconds: steps?.[i]?.seconds, temperature: steps?.[i]?.temperature };
-    for (const [field, raw] of Object.entries(typed)) {
-      const [min, max, label, unit] = STEP_LIMITS[field];
-      const n = typedNumber(raw);
-      if (!(n >= min && n <= max)) return { error: `${i + 1}단계 ${label}: ${min}–${max} ${unit} 사이의 숫자를 입력해 주세요.` };
-      step[field] = n;
-    }
-  }
-  return { profile: copy };
-}

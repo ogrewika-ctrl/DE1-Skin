@@ -45,7 +45,7 @@ async function scenario(name, opts, fn) {
   }
 }
 
-const text = (page, sel) => page.locator(sel).first().innerText();
+const text = (page, sel) => (typeof sel === 'string' ? page.locator(sel) : sel).first().innerText(); // a selector or a locator
 const expectText = async (page, sel, want, ms = 4000) => {
   const end = Date.now() + ms;
   let got;
@@ -343,24 +343,97 @@ await scenario('a grinder step can be a decimal, typed with a dot or a comma', {
   await expectText(page, '#grind .value', '7.75');
 });
 
-await scenario('edits the current profile and saves it under a new name', {}, async ({ page, mock }) => {
+const openEditor = async (page) => {
   await page.click('#profile');
   await page.click('#sheet [data-act="edit-profile"]');
-  assert.equal(await page.locator('#sheet .pe-row').count(), 3);
-  assert.equal(await page.inputValue('#pe-title'), 'Turbo Shot (수정)');
-  await page.locator('#sheet .pe-row').nth(1).locator('.pe-value').fill('20');
-  await page.click('#pe-save');
-  await expectText(page, '#pe-note', /2단계.*압력/);
-  await page.locator('#sheet .pe-row').nth(1).locator('.pe-value').fill('7');
-  await page.locator('#sheet .pe-row').nth(0).locator('.pe-seconds').fill('8');
-  await page.fill('#pe-title', 'Turbo 6');
-  await page.click('#pe-save');
-  await expectText(page, '#profile b', 'Turbo 6');
-  assert.equal(await page.locator('#sheet').isHidden(), true);
-  assert.equal(mock.state.workflow.profile.steps[1].pressure, 7);
-  assert.equal(mock.state.workflow.profile.steps[0].seconds, 8);
-  assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9);
+  await page.waitForSelector('#editor:not([hidden])');
+};
+const knob = (page, name) => page.locator(`#editor [data-knob="${name}"]`);
+const press1 = async (page, loc) => { await loc.dispatchEvent('pointerdown', { button: 0 }); await page.dispatchEvent('body', 'pointerup'); };
+
+await scenario('the profile editor keeps the classic layout', {}, async ({ page }) => {
+  await openEditor(page);
+  assert.equal(await page.locator('#ed-list .ed-step').count(), 3);
+  await expectText(page, '#ed-list .ed-step.on', /1\. 프리인퓨전/);
+  const titles = await page.locator('#ed-panels .ed-panel h3').allInnerTexts();
+  assert.deepEqual(titles.map((t) => t.trim()), ['1: 온도', '2: 유량 목표', '3: 최대', '4: 다음 단계로 넘어가는 조건']);
+  // left column: steps above the graph; right: a 2 x 2 grid of panels
+  const box = async (sel) => page.locator(sel).first().boundingBox();
+  const [steps, graph, p1, p2, p3] = [await box('#ed-steps'), await box('#ed-graph'), await box('#ed-panels .ed-panel:nth-child(1)'), await box('#ed-panels .ed-panel:nth-child(2)'), await box('#ed-panels .ed-panel:nth-child(3)')];
+  assert.ok(steps.y < graph.y && steps.x < p1.x, 'steps top-left, graph below them');
+  assert.ok(p1.x < p2.x && Math.abs(p1.y - p2.y) < 2 && p3.y > p1.y, 'panels 1 and 2 side by side, 3 below');
+  assert.equal(await page.inputValue('#ed-title'), 'Turbo Shot (수정)');
+  await expectText(page, knob(page, 'temperature').locator('.k-value'), '93.0°C');
+  await expectText(page, knob(page, 'goal').locator('.k-value'), '4.0 mL/s');
+  await expectText(page, knob(page, 'limiter').locator('.k-value'), '끔');
+  await expectText(page, knob(page, 'seconds').locator('.k-value'), '5초');
   await noOverflow(page);
+  await page.screenshot({ path: path.join(out, 'editor.png') });
+  await page.click('#ed-cancel');
+  assert.equal(await page.locator('#editor').isHidden(), true);
+  await expectText(page, '#profile b', 'Turbo Shot');
+});
+
+await scenario('the profile editor changes steps and saves a new profile', {}, async ({ page, mock }) => {
+  await openEditor(page);
+  await page.click('#ed-list .ed-step:nth-child(2)');
+  await expectText(page, '#ed-panels .ed-panel:nth-child(2) h3', '2: 압력 목표');
+  await press1(page, knob(page, 'goal').locator('.k-plus'));
+  await expectText(page, knob(page, 'goal').locator('.k-value'), '9.1 bar');
+  await knob(page, 'goal').locator('.k-value').click();
+  await page.fill('#ed-input', '7,5');
+  await page.keyboard.press('Enter');
+  await expectText(page, knob(page, 'goal').locator('.k-value'), '7.5 bar');
+  await knob(page, 'goal').locator('.k-value').click();
+  await page.fill('#ed-input', 'abc');
+  await page.keyboard.press('Enter');
+  await expectText(page, knob(page, 'goal').locator('.k-value'), '7.5 bar');
+  await knob(page, 'transition').locator('.k-value').click();
+  await expectText(page, knob(page, 'transition').locator('.k-value'), '부드럽게');
+  await knob(page, 'sensor').locator('.k-value').click();
+  await expectText(page, knob(page, 'sensor').locator('.k-value'), '물');
+  await page.click('#ed-panels [data-pump="flow"]');
+  await expectText(page, '#ed-panels .ed-panel:nth-child(2) h3', '2: 유량 목표');
+  await page.click('#ed-panels [data-pump="pressure"]');
+  await expectText(page, knob(page, 'goal').locator('.k-value'), '6.0 bar');
+  // move on if
+  await page.click('#ed-exit-on');
+  await expectText(page, knob(page, 'pressure_over').locator('.k-value'), '4.0 bar');
+  await press1(page, knob(page, 'flow_under').locator('.k-plus'));
+  await expectText(page, knob(page, 'flow_under').locator('.k-value'), '2.1 mL/s');
+  await expectText(page, knob(page, 'pressure_over').locator('.k-value'), '-');
+  // steps
+  await page.click('#ed-add');
+  assert.equal(await page.locator('#ed-list .ed-step').count(), 4);
+  await expectText(page, '#ed-list .ed-step.on', /3\. 새 단계/);
+  await page.fill('#ed-step-name', '감압');
+  await expectText(page, '#ed-list .ed-step.on', /3\. 감압/);
+  await page.click('#ed-list .ed-step:nth-child(4)');
+  await page.click('#ed-del');
+  assert.equal(await page.locator('#ed-list .ed-step').count(), 3);
+  // limits tab
+  await page.click('#ed-tab-limits');
+  await expectText(page, knob(page, 'target_weight').locator('.k-value'), '36.0 g');
+  await press1(page, knob(page, 'target_volume').locator('.k-plus'));
+  await expectText(page, knob(page, 'target_volume').locator('.k-value'), '1 mL');
+  await page.click('#ed-tab-steps');
+  // a built-in profile cannot be overwritten
+  await page.fill('#ed-title', 'Turbo Shot');
+  await page.click('#ed-ok');
+  await expectText(page, '#ed-error', /기본 프로파일/);
+  await page.fill('#ed-title', '내 터보');
+  await page.click('#ed-ok');
+  await expectText(page, '#profile b', '내 터보');
+  assert.equal(await page.locator('#editor').isHidden(), true);
+  const saved = mock.state.workflow.profile;
+  assert.equal(saved.steps.length, 3);
+  assert.deepEqual([saved.steps[1].pressure, saved.steps[1].transition, saved.steps[1].sensor], [6, 'smooth', 'water']);
+  assert.deepEqual(saved.steps[1].exit, { type: 'flow', condition: 'under', value: 2.1 });
+  assert.equal(saved.steps[2].name, '감압');
+  assert.equal(saved.target_volume, 1);
+  assert.equal(mock.state.profiles[0].profile.steps.length, 3);
+  assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9, 'the built-in profile is untouched');
+  assert.equal(await page.locator('#phases .ph').count(), 3);
 });
 
 await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {

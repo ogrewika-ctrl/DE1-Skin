@@ -2,6 +2,7 @@ import { createApi } from './api.js';
 import { createStore } from './store.js';
 import { mountUi } from './ui.js';
 import { createSheets } from './sheets.js';
+import { createProfileEditor } from './profile-editor.js';
 
 const SKIN_NAME = 'DE1 Glass';
 const params = new URLSearchParams(location.search);
@@ -35,7 +36,8 @@ try {
   if (BACKGROUNDS.some(([id]) => id === saved)) root.dataset.bg = saved;
 } catch { /* keep the default */ }
 
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background });
+const editor = createProfileEditor(root.querySelector('#editor'), store);
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, onEditProfile: editor.open });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onVisualizer: sheets.visualizerMenu,
