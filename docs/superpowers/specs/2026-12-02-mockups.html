@@ -45,6 +45,7 @@ section.opt { display: flex; flex-direction: column; gap: 12px; }
 .viz small { display: block; color: var(--m-dim); font-size: 1.05cqw; }
 .viz b { font-size: 1.2cqw; font-weight: var(--m-wb); }
 .viz b::before { content: ""; display: inline-block; width: .8cqw; height: .8cqw; border-radius: 50%; background: var(--m-ok); margin-right: .5cqw; }
+.viz.off b::before { background: var(--m-dim); }
 .gear { display: grid; place-items: center; font-size: 1.35cqw; font-weight: var(--m-wb); }
 .phases { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5cqw; }
 .ph { padding: .6cqw 1cqw; border-radius: var(--m-r); border: var(--m-bw) solid var(--m-line); background: var(--m-panel); display: flex; justify-content: space-between; align-items: baseline; color: var(--m-dim); }
@@ -177,7 +178,7 @@ section.opt { display: flex; flex-direction: column; gap: 12px; }
       '<div class="bean"><b>디카페인 콜롬비아</b><span>프릳츠 · 중배전</span></div>' +
       '<div class="bean add">+</div></div>' +
       '<div class="status"><b>추출 중 · 21초</b><span>그룹 92.8°C · 물 1.2L</span></div>' +
-      '<div class="viz"><small>Visualizer</small><b>자동 업로드</b></div><div class="gear">⚙ 설정</div></div>' +
+      '<div class="viz off"><small>스팀 히터</small><b>꺼짐</b></div><div class="viz"><small>Visualizer</small><b>자동 업로드</b></div><div class="gear">⚙ 설정</div></div>' +
     '<div class="body"><div class="left">' +
       '<div class="pick"><div><small>프로파일</small><b>Turbo Shot</b></div><i>▾</i></div>' +
       '<div class="pick"><div><small>그라인더</small><b>니치 제로</b></div><i>▾</i></div>' +
