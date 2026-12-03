@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DE1 Glass</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/skin.css">
+</head>
+<body>
+<div id="app" data-ready="false">
+  <header class="top">
+    <div id="beans" class="beans" aria-label="원두"></div>
+    <button id="status" class="status" type="button"><b>연결하는 중</b><span></span></button>
+    <button id="steam" class="chip glass" type="button"><small>스팀 히터</small><b>–</b></button>
+    <button id="viz" class="chip glass" type="button"><small>Visualizer</small><b>–</b></button>
+    <button id="settings" class="pill glass" type="button">설정</button>
+  </header>
+
+  <main class="body">
+    <aside class="left">
+      <button id="profile" class="pick glass" type="button"><span><small>프로파일</small><b>–</b></span><i aria-hidden="true">▾</i></button>
+      <button id="grinder" class="pick glass" type="button"><span><small>그라인더</small><b>–</b></span><i aria-hidden="true">▾</i></button>
+      <div id="temp" class="step glass"><div class="mid"><small>온도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="온도 내리기">−</button><button class="plus" type="button" aria-label="온도 올리기">+</button></div>
+      <div id="grind" class="step glass"><div class="mid"><small>분쇄도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="분쇄도 내리기">−</button><button class="plus" type="button" aria-label="분쇄도 올리기">+</button></div>
+      <div id="dose" class="step glass"><div class="mid"><small>원두량</small><b class="value">–</b></div><button class="minus" type="button" aria-label="원두량 줄이기">−</button><button class="plus" type="button" aria-label="원두량 늘리기">+</button></div>
+      <div id="yield" class="step glass"><div class="mid"><small>추출무게</small><b class="value">–</b></div><button class="minus" type="button" aria-label="추출무게 줄이기">−</button><button class="plus" type="button" aria-label="추출무게 늘리기">+</button></div>
+    </aside>
+
+    <section class="right">
+      <div id="reads" class="reads">
+        <div id="r-pressure" class="read glass" style="--dot:var(--c-pressure)"><small>압력</small><b class="value">–</b></div>
+        <div id="r-flow" class="read glass" style="--dot:var(--c-flow)"><small>유량</small><b class="value">–</b></div>
+        <div id="r-temp" class="read glass" style="--dot:var(--c-temp)"><small>온도</small><b class="value">–</b></div>
+        <div id="r-weight" class="read glass" style="--dot:var(--dim)"><small>무게</small><b class="value">–</b></div>
+      </div>
+      <div id="phases" class="phases" aria-label="추출 단계"></div>
+      <div class="chart"><canvas id="chart"></canvas></div>
+      <div class="acts">
+        <button id="flush" class="flush glass" type="button">플러시</button>
+        <button id="go" class="go" type="button" disabled>추출 시작</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="notice" class="notice" role="status" hidden></div>
+  <div id="sheet" class="sheet" hidden></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

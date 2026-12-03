@@ -1,0 +1,58 @@
+// Shot chart on a 2D canvas: pressure and flow on the left 0–10 scale, temperature on a right 80–100 °C scale.
+
+const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
+const TEMP_MIN = 80;
+const TEMP_MAX = 100;
+
+export function drawChart(canvas, { series, boundaries, axisMax }) {
+  const ratio = globalThis.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const font = Math.max(10, Math.round(w / 85));
+  const left = font * 2.6, right = font * 3.4, top = font * 1.2, bottom = font * 2.2;
+  const x = (t) => left + (w - left - right) * (t / axisMax);
+  const y = (v) => h - bottom - (h - top - bottom) * (v / 10);
+  const yTemp = (v) => y(10 * (Math.min(TEMP_MAX, Math.max(TEMP_MIN, v)) - TEMP_MIN) / (TEMP_MAX - TEMP_MIN));
+
+  ctx.font = `${font}px -apple-system, "SF Pro Text", "Noto Sans KR", sans-serif`;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = COLORS.grid;
+  ctx.textBaseline = 'middle';
+  for (let v = 0; v <= 10; v += 2) {
+    ctx.beginPath(); ctx.moveTo(left, y(v)); ctx.lineTo(w - right, y(v)); ctx.stroke();
+    ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.fillText(String(v), left - font * .5, y(v));
+    ctx.fillStyle = COLORS.temp; ctx.globalAlpha = .75; ctx.textAlign = 'left';
+    ctx.fillText(`${TEMP_MIN + v * 2}°`, w - right + font * .5, y(v));
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = COLORS.text; ctx.textAlign = 'center';
+  const tick = axisMax > 60 ? 10 : 5;
+  for (let t = 0; t <= axisMax; t += tick) ctx.fillText(`${t}s`, x(t), h - bottom / 2);
+
+  ctx.strokeStyle = COLORS.text; ctx.setLineDash([4, 4]);
+  for (const b of boundaries) { ctx.beginPath(); ctx.moveTo(x(b), top); ctx.lineTo(x(b), h - bottom); ctx.stroke(); }
+  ctx.setLineDash([]);
+
+  const line = (key, color, width, map) => {
+    if (series.length === 0) return;
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    series.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.stroke();
+    const last = series[series.length - 1];
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * 1.6, 0, Math.PI * 2); ctx.fill();
+  };
+  const clamp = (v) => y(Math.min(10, Math.max(0, v)));
+  line('temp', COLORS.temp, 1.8, yTemp);
+  line('f', COLORS.flow, 2.6, clamp);
+  line('p', COLORS.pressure, 2.6, clamp);
+}
