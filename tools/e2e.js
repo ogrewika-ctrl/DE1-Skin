@@ -213,8 +213,23 @@ await scenario('adds a grinder with its own step', {}, async ({ page, mock }) =>
   await page.click('#grinder-save');
   await expectText(page, '#grinder b', 'Niche Zero');
   await page.click('#grind .plus');
-  await expectText(page, '#grind .value', '3');
+  await expectText(page, '#grind .value', '2.8');
   assert.equal(mock.state.grinders.at(-1).settingSmallStep, 1);
+});
+
+await scenario('edits a grinder to fix the step of +/-', {}, async ({ page, mock }) => {
+  await page.click('#grinder');
+  await page.click('#sheet [data-edit="grinder-1"]');
+  assert.equal(await page.inputValue('#grinder-model'), 'OZIK BOLD MK2');
+  assert.equal(await page.inputValue('#grinder-step'), '0.1');
+  await page.fill('#grinder-step', '0,5');
+  await page.click('#grinder-save');
+  await expectText(page, '#grinder b', 'OZIK BOLD MK2');
+  const before = Number(await text(page, '#grind .value'));
+  await page.click('#grind .plus');
+  await expectText(page, '#grind .value', String(before + 0.5));
+  assert.equal(mock.state.grinders[0].settingSmallStep, 0.5);
+  assert.equal(mock.state.grinders.length, 1, 'edited, not added');
 });
 
 await scenario('removes a grinder after asking', {}, async ({ page, mock }) => {

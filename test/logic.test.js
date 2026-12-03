@@ -43,6 +43,9 @@ test('stepGrind steps numeric strings and leaves named settings alone', () => {
   assert.equal(L.stepGrind('Fine', 1, 0.5), 'Fine');
   assert.equal(L.stepGrind('', 1, 0.5), '0.5');
   assert.equal(L.stepGrind('0', -1, 0.5), '0.0');
+  assert.equal(L.stepGrind('1.8', 1, 0.5), '2.3', 'adds the step exactly, from wherever the value is');
+  assert.equal(L.stepGrind('1.85', -1, 0.5), '1.35');
+  assert.equal(L.stepGrind('0.3', -1, 0.5), '0.0');
 });
 
 test('coffeeNameWithRoast appends the roast in brackets', () => {

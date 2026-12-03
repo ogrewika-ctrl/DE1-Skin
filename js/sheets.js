@@ -42,11 +42,13 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const s = store.state;
     const current = s.workflow?.context?.grinderId;
     const panel = open(`<h2>그라인더</h2><div class="list">${
-      s.grinders.map((g) => `<div class="item-row">${item(g.model, `data-id="${esc(g.id)}"`, g.id === current ? 'on' : '')}<button type="button" class="item remove" data-remove="${esc(g.id)}" aria-label="${esc(g.model)} 제거">제거</button></div>`).join('')
+      s.grinders.map((g) => `<div class="item-row">${item(g.model, `data-id="${esc(g.id)}"`, g.id === current ? 'on' : '')}<button type="button" class="item" data-edit="${esc(g.id)}" aria-label="${esc(g.model)} 수정">수정</button><button type="button" class="item remove" data-remove="${esc(g.id)}" aria-label="${esc(g.model)} 제거">제거</button></div>`).join('')
     }${item('+ 그라인더 추가', 'data-act="add-grinder"')}</div>`);
     panel.addEventListener('click', (e) => {
       const remove = e.target.closest('[data-remove]')?.dataset.remove;
       if (remove) return grinderRemove(s.grinders.find((g) => g.id === remove));
+      const edit = e.target.closest('[data-edit]')?.dataset.edit;
+      if (edit) return grinderForm(s.grinders.find((g) => g.id === edit));
       const b = e.target.closest('.item');
       if (!b) return;
       if (b.dataset.act === 'add-grinder') return grinderForm();
@@ -64,10 +66,11 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     panel.querySelector('#grinder-remove').addEventListener('click', () => { close(); store.removeGrinder(g.id); });
   }
 
-  function grinderForm() {
-    const panel = open(`<h2>그라인더 추가</h2>
-      <label>이름<input id="grinder-model" type="text" autocomplete="off" autocapitalize="off"></label>
-      <label>+/−를 한 번 누를 때 바뀌는 분쇄도 (예: 1, 0.5, 0.1, 0.25)<input id="grinder-step" type="text" inputmode="decimal" autocomplete="off" value="0.5"></label>
+  function grinderForm(grinder = null) {
+    const panel = open(`<h2>${grinder ? '그라인더 수정' : '그라인더 추가'}</h2>
+      <label>이름<input id="grinder-model" type="text" autocomplete="off" autocapitalize="off" value="${esc(grinder?.model)}"></label>
+      <label>+/− 한 번에 움직이는 크기 (예: 1, 0.5, 0.1)<input id="grinder-step" type="text" inputmode="decimal" autocomplete="off" value="${esc(grinder?.step ?? 0.5)}"></label>
+      <p class="hint">지금 분쇄도를 적는 칸이 아닙니다. 분쇄도는 메인 화면의 분쇄도 숫자를 눌러 입력합니다.</p>
       <p class="hint" id="grinder-note"></p>
       ${actions('grinder-save')}`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
@@ -82,7 +85,8 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
         return panel.querySelector('#grinder-step').focus();
       }
       close();
-      store.addGrinder({ model, step });
+      if (grinder) store.editGrinder(grinder.id, { model, step });
+      else store.addGrinder({ model, step });
     });
   }
 

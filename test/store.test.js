@@ -205,7 +205,7 @@ test('addGrinder registers with its step and selects it', async (t) => {
   assert.equal(mock.state.workflow.context.grinderId, g.id);
   assert.equal(mock.state.workflow.context.grinderModel, 'Niche Zero');
   store.adjust('grind', 1);
-  assert.equal(store.state.workflow.context.grinderSetting, '3');
+  assert.equal(store.state.workflow.context.grinderSetting, '2.8');
 });
 
 // ---- final review fixes ----
@@ -413,4 +413,14 @@ test('removeGrinder hides it, and clears the workflow when it was the one in use
   assert.equal(mock.state.workflow.context.grinderModel, null);
   await store.removeGrinder('grinder-1');
   assert.equal(store.state.grinders.length, 0);
+});
+
+test('editGrinder changes the name and the step of +/-', async (t) => {
+  const { store, mock } = await setup(t);
+  await store.addGrinder({ model: 'Niche', step: 1.8 });
+  const g = store.state.grinders.at(-1);
+  await store.editGrinder(g.id, { model: 'Niche Zero', step: 0.5 });
+  assert.deepEqual(store.state.grinders.at(-1), { id: g.id, model: 'Niche Zero', step: 0.5 });
+  assert.equal(mock.state.grinders.at(-1).settingSmallStep, 0.5);
+  assert.equal(mock.state.workflow.context.grinderModel, 'Niche Zero');
 });

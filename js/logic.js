@@ -43,8 +43,9 @@ export function stepGrind(setting, dir, step) {
   const text = String(setting ?? '').trim();
   const n = text === '' ? 0 : Number(text);
   if (!Number.isFinite(n)) return text;
-  const next = Math.max(0, round(n + dir * step, step));
-  return next.toFixed(decimals(step));
+  // Add the step exactly; do not snap to multiples of it (1.8 + 0.5 is 2.3, not 2.5).
+  const digits = Math.max(decimals(step), decimals(n));
+  return Math.max(0, n + dir * step).toFixed(digits);
 }
 
 export function coffeeNameWithRoast(name, roast) {

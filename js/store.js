@@ -371,6 +371,15 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     } catch { notify('그라인더를 등록하지 못했습니다.'); }
   }
 
+  async function editGrinder(id, { model, step }) {
+    try {
+      const g = await api.put(`/grinders/${id}`, { model, settingSmallStep: step });
+      state.grinders = state.grinders.map((x) => (x.id === id ? { id, model: g.model ?? model, step: g.settingSmallStep ?? step } : x));
+      if (state.workflow?.context?.grinderId === id) await sendWorkflow({ context: { grinderId: id, grinderModel: g.model ?? model } });
+      else emit();
+    } catch { notify('그라인더를 수정하지 못했습니다.'); }
+  }
+
   // Removing archives the grinder in Decaid (hidden, not erased), like a bean.
   async function removeGrinder(id) {
     try {
@@ -491,6 +500,6 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
     start, stop, flush, toggleSleep, toggleSteam, toggleSimulation,
-    addBean, editBean, archiveBean, addGrinder, removeGrinder,
+    addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }
