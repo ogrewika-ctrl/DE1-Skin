@@ -29,6 +29,16 @@ Decent Espresso의 새 앱 **Decaid**에서 쓰는 개인용 스킨입니다. �
 
 ## 설치
 
+### Decaid 앱에서 설치 · 업데이트 (가장 쉬움)
+
+1. Decaid 대시보드에서 **Skins** → 톱니바퀴 → **Install skin** → **GitHub Branch**
+2. Repo에 `ogrewika-ctrl/DE1-Skin`, Branch에 `claude/intelligent-mayer-3v2l1r` 입력 후 설치
+3. 스킨 목록에서 **DE1 Glass** 선택
+
+스킨이 바뀔 때마다 같은 순서로 다시 설치하면 새 버전이 됩니다.
+
+### 명령으로 설치
+
 Decaid가 이 저장소에서 스킨을 직접 내려받습니다. Decaid가 켜진 태블릿과 같은 와이파이에 있는 컴퓨터에서 아래 명령을 실행합니다. `태블릿주소`는 태블릿의 IP 주소로 바꿉니다.
 
 ```bash
