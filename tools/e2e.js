@@ -157,6 +157,91 @@ await scenario('works with nothing registered', { seed: 'empty' }, async ({ page
   await noOverflow(page);
 });
 
+const hold = async (page, sel) => {
+  const box = await page.locator(sel).first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(750);
+  await page.mouse.up();
+};
+
+await scenario('registers a bean through the dialog', {}, async ({ page, mock }) => {
+  await page.click('#beans [data-add]');
+  await page.fill('#bean-roaster', '리브레');
+  await page.fill('#bean-name', '에티오피아 구지');
+  await page.selectOption('#bean-roast', 'Light');
+  await page.click('#bean-save');
+  await expectText(page, '#beans .bean.on b', '에티오피아 구지');
+  await expectText(page, '#beans .bean.on span', '리브레 · Light');
+  assert.equal(mock.state.workflow.context.coffeeName, '에티오피아 구지 (Light)');
+  assert.equal(await page.locator('#sheet').isHidden(), true);
+});
+
+await scenario('refuses a bean without a name', {}, async ({ page, mock }) => {
+  await page.click('#beans [data-add]');
+  await page.fill('#bean-roaster', '리브레');
+  await page.click('#bean-save');
+  assert.equal(await page.locator('#sheet').isVisible(), true);
+  assert.equal(mock.state.beans.length, 3);
+  await page.click('#sheet [data-act="cancel"]');
+  assert.equal(await page.locator('#sheet').isHidden(), true);
+});
+
+await scenario('picks another profile', {}, async ({ page, mock }) => {
+  await page.click('#profile');
+  await page.click('#sheet .item:has-text("LM Leva")');
+  await expectText(page, '#profile b', "Damian's LM Leva");
+  await expectText(page, '#temp .value', /^88\.0/);
+  await expectText(page, '#yield .value', /^37\.0/);
+  assert.equal(await page.locator('#phases .ph').count(), 4);
+  assert.equal(mock.state.workflow.profile.title, "Damian's LM Leva");
+});
+
+await scenario('adds a grinder with its own step', {}, async ({ page, mock }) => {
+  await page.click('#grinder');
+  await page.click('#sheet [data-act="add-grinder"]');
+  await page.fill('#grinder-model', 'Niche Zero');
+  await page.fill('#grinder-step', '1');
+  await page.click('#grinder-save');
+  await expectText(page, '#grinder b', 'Niche Zero');
+  await page.click('#grind .plus');
+  await expectText(page, '#grind .value', '3');
+  assert.equal(mock.state.grinders.at(-1).settingSmallStep, 1);
+});
+
+await scenario('edits and archives a bean from a long press', {}, async ({ page, mock }) => {
+  await hold(page, '#beans .bean[data-id="bean-1"]');
+  await page.click('#sheet [data-act="edit"]');
+  assert.equal(await page.inputValue('#bean-name'), 'Dark Libre');
+  await page.selectOption('#bean-roast', 'Medium Dark');
+  await page.click('#bean-save');
+  await expectText(page, '#beans .bean.on span', 'COFFEE LIBRE · Medium Dark');
+  assert.equal(mock.state.workflow.context.coffeeName, 'Dark Libre (Medium Dark)');
+  await hold(page, '#beans .bean[data-id="bean-2"]');
+  await page.click('#sheet [data-act="archive"]');
+  await until(async () => (await page.locator('#beans .bean[data-id]').count()) === 2, 'bean left the row');
+  assert.equal(mock.state.beans.find((b) => b.id === 'bean-2').archived, true);
+  await expectText(page, '#beans .bean.on b', 'Dark Libre');
+});
+
+await scenario('keeps long names inside the screen', {}, async ({ page }) => {
+  await page.click('#beans [data-add]');
+  await page.fill('#bean-roaster', '아주아주긴이름의로스터리'.repeat(3));
+  await page.fill('#bean-name', '끝없이이어지는원두이름'.repeat(6));
+  await page.click('#bean-save');
+  await expectText(page, '#beans .bean.on b', /끝없이/);
+  await noOverflow(page);
+  const w = await page.locator('#beans .bean.on').evaluate((n) => n.getBoundingClientRect().width);
+  assert.ok(w < 320, `bean chip too wide: ${w}`);
+});
+
+await scenario('offers Streamline from a long press on settings', {}, async ({ page }) => {
+  await hold(page, '#settings');
+  await expectText(page, '#sheet [data-act="streamline"]', /Streamline/);
+  await page.click('#sheet [data-act="streamline"]');
+  await expectText(page, '#sheet', /Decaid 앱 안에서만/);
+});
+
 await browser.close();
 console.log(results.join('\n'));
 console.log(failed ? `\n${failed} scenario(s) failed` : '\nall scenarios passed');

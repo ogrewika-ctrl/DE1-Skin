@@ -1,6 +1,7 @@
 import { createApi } from './api.js';
 import { createStore } from './store.js';
 import { mountUi } from './ui.js';
+import { createSheets } from './sheets.js';
 
 const SKIN_NAME = 'DE1 Glass';
 const params = new URLSearchParams(location.search);
@@ -13,7 +14,18 @@ const openSettings = () => {
   location.href = `http://${api.host}:${api.port}/api/v1/plugins/settings.reaplugin/ui?backName=${encodeURIComponent(SKIN_NAME)}`;
 };
 
-mountUi(root, store, { onSettings: openSettings });
+// Inside the Decaid app `window.decentApp.switchSkin` performs the switch; in a plain browser it does nothing.
+const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.decentApp.switchSkin('streamline.js') : false);
+
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline });
+mountUi(root, store, {
+  onSettings: openSettings,
+  onSettingsMenu: sheets.settingsMenu,
+  onPickProfile: sheets.pickProfile,
+  onPickGrinder: sheets.pickGrinder,
+  onAddBean: () => sheets.beanForm(),
+  onBeanMenu: sheets.beanMenu,
+});
 
 async function boot() {
   try {
