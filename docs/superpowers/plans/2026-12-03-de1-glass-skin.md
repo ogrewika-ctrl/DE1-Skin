@@ -53,9 +53,9 @@
 - `axisMax(tSeconds: number): number` — 30, then grows in 10 s increments.
 
 - [ ] **Step 1:** Write `test/logic.test.js` covering each function with the spec values above (shift by +0.5 and −1.0 across 3 steps and original unchanged; grind `"12.5"`+0.5 → `"13.0"`, `"Fine"` unchanged; steam on with remembered 150 → 150, with null → 148, with 170 → 160; phase tracker frame 0→1→2 at t=5, 8 gives seconds 5, 3 and boundaries `[5, 8]`; status for sleeping, heating, needsWater, espresso, disconnected).
-- [ ] **Step 2:** Run `node --test test/` — expect failures (module missing).
+- [ ] **Step 2:** Run `node --test` — expect failures (module missing).
 - [ ] **Step 3:** Implement `js/logic.js`. `package.json`: `"type": "module"`, scripts `test`, `mock`, `e2e`; devDependency `ws`.
-- [ ] **Step 4:** Run `node --test test/` — expect pass.
+- [ ] **Step 4:** Run `node --test` — expect pass.
 - [ ] **Step 5:** Commit.
 
 ### Task 2: Mock Decaid and API client
