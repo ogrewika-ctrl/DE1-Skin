@@ -217,6 +217,21 @@ await scenario('adds a grinder with its own step', {}, async ({ page, mock }) =>
   assert.equal(mock.state.grinders.at(-1).settingSmallStep, 1);
 });
 
+await scenario('removes a grinder after asking', {}, async ({ page, mock }) => {
+  await page.click('#grinder');
+  await page.click('#sheet [data-remove="grinder-1"]');
+  await expectText(page, '#sheet h2', /OZIK BOLD MK2/);
+  await page.click('#sheet [data-act="cancel"]');
+  assert.equal(mock.state.grinders[0].archived, false, 'cancel keeps it');
+  await page.click('#grinder');
+  await page.click('#sheet [data-remove="grinder-1"]');
+  await page.click('#grinder-remove');
+  await expectText(page, '#grinder b', '선택 안 함');
+  assert.equal(mock.state.grinders[0].archived, true);
+  await page.click('#grinder');
+  assert.equal(await page.locator('#sheet [data-remove]').count(), 0);
+});
+
 await scenario('edits and archives a bean from a long press', {}, async ({ page, mock }) => {
   await hold(page, '#beans .bean[data-id="bean-1"]');
   await page.click('#sheet [data-act="edit"]');

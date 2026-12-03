@@ -42,15 +42,26 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const s = store.state;
     const current = s.workflow?.context?.grinderId;
     const panel = open(`<h2>그라인더</h2><div class="list">${
-      s.grinders.map((g) => item(g.model, `data-id="${esc(g.id)}"`, g.id === current ? 'on' : '')).join('')
+      s.grinders.map((g) => `<div class="item-row">${item(g.model, `data-id="${esc(g.id)}"`, g.id === current ? 'on' : '')}<button type="button" class="item remove" data-remove="${esc(g.id)}" aria-label="${esc(g.model)} 제거">제거</button></div>`).join('')
     }${item('+ 그라인더 추가', 'data-act="add-grinder"')}</div>`);
     panel.addEventListener('click', (e) => {
+      const remove = e.target.closest('[data-remove]')?.dataset.remove;
+      if (remove) return grinderRemove(s.grinders.find((g) => g.id === remove));
       const b = e.target.closest('.item');
       if (!b) return;
       if (b.dataset.act === 'add-grinder') return grinderForm();
       close();
       store.selectGrinder(b.dataset.id);
     });
+  }
+
+  function grinderRemove(g) {
+    if (!g) return;
+    const panel = open(`<h2>${esc(g.model)} 제거</h2>
+      <p class="hint">그라인더 목록에서 숨깁니다. 지난 샷 기록은 그대로 남습니다.</p>
+      <div class="row"><button type="button" class="btn" data-act="cancel">취소</button><button type="button" class="btn danger" id="grinder-remove">제거</button></div>`);
+    panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
+    panel.querySelector('#grinder-remove').addEventListener('click', () => { close(); store.removeGrinder(g.id); });
   }
 
   function grinderForm() {

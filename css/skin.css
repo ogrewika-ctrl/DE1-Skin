@@ -236,3 +236,8 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .ed-foot .btn:disabled { opacity: .5; }
 .ed-type { position: fixed; inset: 0; z-index: 30; display: grid; justify-items: center; align-items: start; padding-top: calc(var(--u) * 8); background: rgba(8, 10, 16, .45); }
 .ed-type input { font-size: calc(var(--u) * 2.2); background: rgba(255, 255, 255, .12); border: 1px solid var(--glass-edge); border-radius: calc(var(--u) * .9); padding: calc(var(--u) * .7) var(--u); }
+
+/* a list row with a small remove button at its end */
+.panel .item-row { flex: none; display: flex; gap: calc(var(--u) * .5); }
+.panel .item-row .item:first-child { flex: 1; min-width: 0; }
+.panel .item.remove, .panel .btn.danger { color: #ffb4a8; }

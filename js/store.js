@@ -371,6 +371,16 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     } catch { notify('그라인더를 등록하지 못했습니다.'); }
   }
 
+  // Removing archives the grinder in Decaid (hidden, not erased), like a bean.
+  async function removeGrinder(id) {
+    try {
+      await api.put(`/grinders/${id}`, { archived: true });
+      state.grinders = state.grinders.filter((g) => g.id !== id);
+      if (state.workflow?.context?.grinderId === id) await sendWorkflow({ context: { grinderId: null, grinderModel: null } });
+      else emit();
+    } catch { notify('그라인더를 제거하지 못했습니다.'); }
+  }
+
   // A missing key is "nothing stored" (404 or null); any other failure is "unknown".
   async function readKv(key) {
     try { return { ok: true, value: await api.get(`/store/${NS}/${key}`) }; }
@@ -481,6 +491,6 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
     start, stop, flush, toggleSleep, toggleSteam, toggleSimulation,
-    addBean, editBean, archiveBean, addGrinder,
+    addBean, editBean, archiveBean, addGrinder, removeGrinder,
   };
 }

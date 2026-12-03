@@ -400,3 +400,17 @@ test('saveProfile refuses to overwrite a built-in profile or to reuse another na
   assert.equal(mock.state.profiles.length, 3);
   assert.equal(mock.state.workflow.profile.steps[1].pressure, 9);
 });
+
+test('removeGrinder hides it, and clears the workflow when it was the one in use', async (t) => {
+  const { store, mock } = await setup(t);
+  await store.addGrinder({ model: 'Niche Zero', step: 1 });
+  const g = store.state.grinders.at(-1);
+  assert.equal(mock.state.workflow.context.grinderId, g.id);
+  await store.removeGrinder(g.id);
+  assert.equal(store.state.grinders.some((x) => x.id === g.id), false);
+  assert.equal(mock.state.grinders.find((x) => x.id === g.id).archived, true);
+  assert.equal(mock.state.workflow.context.grinderId, null);
+  assert.equal(mock.state.workflow.context.grinderModel, null);
+  await store.removeGrinder('grinder-1');
+  assert.equal(store.state.grinders.length, 0);
+});
