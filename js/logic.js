@@ -242,15 +242,6 @@ export function tankFullMm(mm, percentNow) {
   return Math.round(mm * 1000 / pct) / 10;
 }
 
-// ---- flow calibration ----
-// The machine's flow multiplier, in the range the classic app and Streamline allow.
-export const FLOW_CAL_MIN = 0.13;
-export const FLOW_CAL_MAX = 2;
-export function flowCalValue(input) {
-  if (input === '' || input === null) return null;
-  const n = Math.round(Number(input) * 100) / 100;
-  return Number.isFinite(n) && n >= FLOW_CAL_MIN && n <= FLOW_CAL_MAX ? n : null;
-}
 
 // ---- temperature scale of the shot chart ----
 export function tempScale(series) {

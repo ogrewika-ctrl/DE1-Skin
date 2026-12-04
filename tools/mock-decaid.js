@@ -70,7 +70,6 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true, dyePlugin = true } = {}) {
   const state = seedState(seed);
   state.settings = { simulatedDevices: [], chargingMode: 'balanced' };
-  state.calibration = { flowMultiplier: 1 };
   state.scans = 0;
   state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : []), ...(dyePlugin ? [{ id: 'dye2.reaplugin', loaded: true }] : [])];
   const fail = [];
@@ -195,8 +194,6 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/machine/state' && method === 'GET') return [200, snapshot()];
     if (p === '/machine/info' && method === 'GET') return state.machine.connected ? [200, { version: '1.5.0', model: 'DE1+', GHC: ghc, extra: {} }] : [503, { error: 'machine not connected' }];
     if (p === '/machine/waterLevels' && method === 'GET') return [200, state.water];
-    if (p === '/machine/calibration' && method === 'GET') return state.machine.connected ? [200, state.calibration] : [500, { error: 'no machine' }];
-    if (p === '/machine/calibration' && method === 'POST') { if (typeof body?.flowMultiplier === 'number') state.calibration.flowMultiplier = body.flowMultiplier; return [200, state.calibration]; }
     if (p === '/devices' && method === 'GET') return [200, devices().devices];
     // Secure fields are never sent back: only whether they are set.
     const redacted = () => ({ ...state.visualizer, Password: { isSet: Boolean(state.visualizer.Password) } });

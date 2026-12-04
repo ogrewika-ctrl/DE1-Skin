@@ -2,7 +2,7 @@
 import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, flowCalValue,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm,
 } from './logic.js';
 
 const NS = 'de1-glass';
@@ -18,7 +18,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     ready: false, connected: false, apiUp: true,
     machine: { state: 'idle', substate: 'idle', pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0, frame: 0 },
     scale: { connected: false, weight: 0, weightFlow: null },
-    water: null, tankFull: null, flowCal: null,
+    water: null, tankFull: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
     visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, charging: null, simulated: null,
@@ -404,20 +404,6 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
 
   const say = (text) => { notify(text); emit(); };
 
-  // The machine's flow multiplier. Decaid reads it from the machine each time, so it is only known while one is connected.
-  async function readFlowCal() {
-    try {
-      const got = await api.get('/machine/calibration');
-      if (typeof got?.flowMultiplier === 'number') { state.flowCal = Math.round(got.flowMultiplier * 100) / 100; emit(); }
-    } catch { /* unknown stays unknown */ }
-  }
-  async function setFlowCal(input) {
-    const value = flowCalValue(input);
-    if (value === null) return false;
-    try { await api.post('/machine/calibration', { flowMultiplier: value }); state.flowCal = value; emit(); return true; }
-    catch { notify('유량 보정 값을 머신에 쓰지 못했습니다.'); emit(); return false; }
-  }
-
   // The user says how full the tank is now; the height of a full tank is worked out from that and kept.
   async function calibrateTank(percentNow) {
     const full = tankFullMm(state.water, percentNow);
@@ -582,7 +568,6 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     combosLoaded = combosStored.ok;
     steamMemory = steamStored.value?.remembered ?? null;
     state.tankFull = tankStored.value?.fullMm > 0 ? tankStored.value.fullMm : null;
-    readFlowCal();
     // The settings screen is a separate plugin and is not always installed.
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
     state.charging = typeof settings?.chargingMode === 'string' ? settings.chargingMode : null;
@@ -603,7 +588,6 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (!Array.isArray(msg.devices)) return;
       state.connected = msg.devices.some((d) => d.type === 'machine' && d.state === 'connected');
       // The machine may connect after the screen loads; ask once it is there.
-      if (state.connected && state.flowCal === null) readFlowCal();
       if (state.connected && state.ghc === null) api.get('/machine/info').then((i) => { if (typeof i?.GHC === 'boolean') { state.ghc = i.GHC; emit(); } }).catch(() => {});
       emit();
     }));
@@ -621,7 +605,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say, nextCharging, setFlowCal, calibrateTank, resetTank,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say, nextCharging, calibrateTank, resetTank,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

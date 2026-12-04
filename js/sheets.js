@@ -144,7 +144,6 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
       store.state.simulated === null ? '' : item(store.state.simulated ? '가상 머신·저울 끄기' : '가상 머신·저울 켜기 (머신 없이 시험)', 'data-act="simulate"')}${
-      store.state.flowCal === null ? '' : item(`유량 보정: ×${store.state.flowCal.toFixed(2)} (눌러서 바꾸기)`, 'data-act="flowcal"')}${
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
       item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div><p class="hint" id="menu-note"></p>`);
@@ -155,13 +154,6 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }
       if (act === 'visualizer') return visualizerForm();
-      if (act === 'flowcal') {
-        return pad.open({
-          title: '유량 보정 (배율)', hint: '0.13–2.00 · 화면의 유량이 실제보다 적게 나오면 올리고, 많게 나오면 내립니다', step: 0.01,
-          value: store.state.flowCal.toFixed(2),
-          onSave: async (v) => { if (!(await store.setFlowCal(v))) return '0.13–2.00 사이로 입력해 주세요. (머신에 쓰지 못했을 수도 있습니다)'; settingsMenu(); return true; },
-        });
-      }
       if (act === 'tank') {
         return pad.open({
           title: '지금 물탱크가 실제로 몇 %인가요?', hint: '10–100 · 눈으로 본 수위를 넣으면 표시를 거기에 맞춥니다', step: 5, decimal: false,

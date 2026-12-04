@@ -208,16 +208,6 @@ test('tankFullMm derives the full height from what the user says the tank holds 
   assert.equal(L.tankFullMm(40, 120), null);
 });
 
-test('flowCalValue accepts 0.13–2.00 in hundredths', () => {
-  assert.equal(L.flowCalValue('1.234'), 1.23);
-  assert.equal(L.flowCalValue(0.13), 0.13);
-  assert.equal(L.flowCalValue(2), 2);
-  assert.equal(L.flowCalValue(0.1), null);
-  assert.equal(L.flowCalValue(2.01), null);
-  assert.equal(L.flowCalValue('abc'), null);
-  assert.equal(L.flowCalValue(''), null);
-});
-
 test('reveal cuts the trace at a moment between two samples', () => {
   const s = [{ t: 0, p: 0, f: 2, temp: 90, w: 0, wf: null }, { t: 1, p: 4, f: 1, temp: 92, w: 1, wf: null }, { t: 2, p: 8, f: 3, temp: 92, w: 2, wf: 1 }];
   assert.deepEqual(L.reveal(s, 5), s, 'past the end: everything');

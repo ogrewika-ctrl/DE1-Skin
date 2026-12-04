@@ -140,17 +140,10 @@ await scenario('shows no total time before a shot', {}, async ({ page }) => {
   await expectText(page, '#phases .tot b', '');
 });
 
-await scenario('flow calibration is read and changed from the settings menu', {}, async ({ page, mock }) => {
+await scenario('flow calibration is left to the official tools, not offered here', {}, async ({ page }) => {
   await page.click('#settings');
-  await expectText(page, '#sheet [data-act="flowcal"]', /유량 보정: ×1\.00/);
-  await page.click('#sheet [data-act="flowcal"]');
-  await expectText(page, '#pad-value', '1.00');
-  await pad(page, '1.08');
-  await expectText(page, '#sheet [data-act="flowcal"]', /유량 보정: ×1\.08/);
-  assert.equal(mock.state.calibration.flowMultiplier, 1.08);
-  await page.click('#sheet [data-act="flowcal"]');
-  await pad(page, '3');
-  await expectText(page, '#pad-note', /0\.13–2\.00/);
+  await page.waitForSelector('#sheet [data-act="tank"]');
+  assert.equal(await page.locator('#sheet [data-act="flowcal"]').count(), 0);
 });
 
 await scenario('the water tank reading is calibrated from the settings menu', {}, async ({ page, mock }) => {

@@ -557,25 +557,6 @@ test('the temperature can be set below 60, down to 0 as in the classic app', asy
   assert.equal(store.state.workflow.profile.steps[0].temperature, 0, 'never below zero');
 });
 
-test('flow calibration is read from the machine and can be changed', async (t) => {
-  const { store, mock } = await setup(t);
-  await until(() => store.state.flowCal === 1);
-  assert.equal(await store.setFlowCal('1.08'), true);
-  assert.equal(store.state.flowCal, 1.08);
-  assert.equal(mock.state.calibration.flowMultiplier, 1.08);
-  assert.equal(await store.setFlowCal('3'), false, 'outside 0.13–2.00');
-  assert.equal(mock.state.calibration.flowMultiplier, 1.08);
-});
-
-test('a failed flow calibration write keeps the old value and says so', async (t) => {
-  const { store, mock } = await setup(t);
-  await until(() => store.state.flowCal === 1);
-  mock.control.failNext(/calibration/);
-  assert.equal(await store.setFlowCal('1.2'), false);
-  assert.equal(store.state.flowCal, 1);
-  assert.match(store.state.notice, /유량 보정/);
-});
-
 test('the tank is calibrated from the level the user reports and remembered', async (t) => {
   const { store, mock } = await setup(t);
   await until(() => store.state.water === 45.2);
