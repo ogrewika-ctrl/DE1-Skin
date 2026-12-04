@@ -339,7 +339,7 @@ test('set writes a typed value for each field', async (t) => {
 
 test('set refuses values that are not numbers or are out of range', async (t) => {
   const { store } = await setup(t);
-  for (const [f, v] of [['dose', 'abc'], ['dose', ''], ['dose', '-1'], ['dose', '500'], ['yield', '1e9'], ['temp', '200'], ['temp', '20'], ['temp', 'x'], ['grind', '   ']]) {
+  for (const [f, v] of [['dose', 'abc'], ['dose', ''], ['dose', '-1'], ['dose', '500'], ['yield', '1e9'], ['temp', '200'], ['temp', '105.5'], ['temp', 'x'], ['grind', '   ']]) {
     assert.equal(store.set(f, v), false, `${f}=${v}`);
   }
   assert.equal(store.state.workflow.context.targetDoseWeight, 18);
@@ -545,4 +545,14 @@ test('the tablet charging rule is read and can be stepped through', async (t) =>
   await store.nextCharging();
   await store.nextCharging();
   assert.equal(mock.state.settings.chargingMode, 'disabled', 'disabled means the machine always charges the tablet');
+});
+
+test('the temperature can be set below 60, down to 0 as in the classic app', async (t) => {
+  const { store, mock } = await setup(t);
+  assert.equal(store.set('temp', '40'), true);
+  await until(() => mock.state.workflow.profile.steps.every((s) => s.temperature === 40));
+  assert.equal(store.set('temp', '0'), true);
+  store.adjust('temp', -1);
+  await until(() => mock.state.workflow.profile.steps.every((s) => s.temperature === 0));
+  assert.equal(store.state.workflow.profile.steps[0].temperature, 0, 'never below zero');
 });

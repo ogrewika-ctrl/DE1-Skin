@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, TOOLS, toolSummary, clockText } from './logic.js';
+import { profileTemperature, axisMax, TOOLS, toolSummary, clockText, waterPercent } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -80,8 +80,10 @@ export function mountUi(root, store, handlers = {}) {
     const facts = [];
     if (s.connected) facts.push(`그룹 ${fixed(s.machine.groupTemp)}°C`);
     if (s.simulated) facts.push('가상 기기');
-    if (s.water !== null) facts.push(`물 ${fixed(s.water, 0)}`);
     txt(el.status.querySelector('span'), facts.join(' · '));
+    const tank = waterPercent(s.water);
+    $('water').hidden = tank === null;
+    if (tank !== null) { txt($('water').querySelector('b'), `${tank}%`); attr($('water'), 'data-low', String(tank <= 15)); attr($('water'), 'aria-label', `물탱크 ${tank}%`); }
     el.power.disabled = !(s.connected && s.machine.state === 'idle'); // sleep is offered only when nothing is running
     const asleep = s.connected && st.sleeping;
     if (el.saver.hidden === asleep) { el.saver.hidden = !asleep; if (asleep) tick(); }

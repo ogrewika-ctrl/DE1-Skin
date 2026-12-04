@@ -302,3 +302,8 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .icon:disabled { opacity: .45; }
 .icon svg { width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .panel .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 1) calc(var(--u) * 1.2); }
+.water { flex: none; display: flex; align-items: center; gap: calc(var(--u) * .35); font-size: calc(var(--u) * 1.5); font-variant-numeric: tabular-nums; }
+.water[hidden] { display: none; }
+.water svg { width: calc(var(--u) * 2); height: calc(var(--u) * 2); fill: rgba(134, 200, 255, .28); stroke: var(--c-flow); stroke-width: 1.8; stroke-linejoin: round; }
+.water[data-low="true"] { color: var(--warn); }
+.water[data-low="true"] svg { fill: none; stroke: var(--warn); }

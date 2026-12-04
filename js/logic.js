@@ -209,3 +209,18 @@ export function dyeUrl({ host, port, href, decaidServed }) {
 const CHARGING = [['disabled', '항상 충전'], ['balanced', '40–80% 사이로 유지'], ['longevity', '45–55% 사이로 유지'], ['highAvailability', '80–95% 사이로 유지']];
 export const chargingText = (mode) => CHARGING.find(([id]) => id === mode)?.[1] ?? String(mode ?? '확인 안 됨');
 export const nextCharging = (mode) => CHARGING[(CHARGING.findIndex(([id]) => id === mode) + 1) % CHARGING.length][0];
+
+// ---- water tank ----
+// The machine reports the level in mm. A full tank reads about 67 mm (the top of the classic app's mm-to-mL table);
+// the tank is close to straight-sided, so the share of that height is shown as the share of water.
+const TANK_FULL_MM = 67;
+export function waterPercent(mm) {
+  if (typeof mm !== 'number' || !Number.isFinite(mm)) return null;
+  return Math.round(100 * Math.min(1, Math.max(0, mm / TANK_FULL_MM)));
+}
+
+// ---- temperature scale of the shot chart ----
+export function tempScale(series) {
+  const cool = series.some((d) => typeof d.temp === 'number' && d.temp < 80);
+  return { min: cool ? 0 : 80, max: 100 };
+}

@@ -169,3 +169,20 @@ test('chargingText names each tablet charging rule', () => {
   assert.equal(L.nextCharging('highAvailability'), 'disabled');
   assert.equal(L.nextCharging('something new'), 'disabled');
 });
+
+test('waterPercent turns the tank reading in mm into a share of a full tank', () => {
+  assert.equal(L.waterPercent(0), 0);
+  assert.equal(L.waterPercent(33.5), 50);
+  assert.equal(L.waterPercent(45.2), 67);
+  assert.equal(L.waterPercent(67), 100);
+  assert.equal(L.waterPercent(80), 100);
+  assert.equal(L.waterPercent(-3), 0);
+  assert.equal(L.waterPercent(null), null);
+});
+
+test('tempScale keeps 80–100 for hot shots and widens to 0–100 when a shot runs cooler', () => {
+  assert.deepEqual(L.tempScale([{ temp: 92 }, { temp: 88 }]), { min: 80, max: 100 });
+  assert.deepEqual(L.tempScale([]), { min: 80, max: 100 });
+  assert.deepEqual(L.tempScale([{ temp: 92 }, { temp: 55 }]), { min: 0, max: 100 });
+  assert.deepEqual(L.tempScale([{ temp: null }, {}]), { min: 80, max: 100 });
+});

@@ -7,7 +7,7 @@ import {
 
 const NS = 'de1-glass';
 const STEPS = { temp: 0.5, dose: 0.1, yield: 0.5 };
-const TEMP_MIN = 60;
+const TEMP_MIN = 0; // the classic app allows 0–105
 const TEMP_MAX = 105;
 const DOSE_MAX = 100;
 const YIELD_MAX = 2000;

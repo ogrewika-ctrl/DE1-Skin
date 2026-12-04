@@ -217,7 +217,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
 
   const grinderStep = (s) => s.grinders.find((g) => g.id === s.workflow.context?.grinderId)?.step ?? 0.5;
   const FIELDS = {
-    temp: { title: '온도 (°C)', error: '60–105 사이의 숫자를 입력해 주세요.', hint: '60–105 사이의 숫자', step: () => 0.5, read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
+    temp: { title: '온도 (°C)', error: '0–105 사이의 숫자를 입력해 주세요.', hint: '0–105 사이의 숫자', step: () => 0.5, read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
     grind: { title: '분쇄도', error: '값을 입력해 주세요.', hint: '그라인더 눈금 그대로', step: grinderStep, read: (s) => s.workflow.context?.grinderSetting ?? '' },
     dose: { title: '원두량 (g)', error: '0–100 사이의 숫자를 입력해 주세요.', hint: '0–100 사이의 숫자', step: () => 0.1, read: (s) => (s.workflow.context?.targetDoseWeight ?? 0).toFixed(1) },
     yield: { title: '추출무게 (g)', error: '숫자를 입력해 주세요.', hint: '숫자. 0이면 저울 자동 정지를 끕니다', step: () => 0.5, read: (s) => (s.workflow.context?.targetYield ?? 0).toFixed(1) },

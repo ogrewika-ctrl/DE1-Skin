@@ -67,7 +67,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['beans', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -81,6 +81,9 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   await expectText(page, '#beans .bean.on span', 'COFFEE LIBRE · Dark');
   await expectText(page, '#status b', '준비됨');
   assert.equal(await page.locator('#steam').count(), 0, 'the heater switch lives in the steam window only');
+  await expectText(page, '#water b', '67%');
+  assert.equal(await page.locator('#water svg').count(), 1, 'a drop beside the number');
+  assert.doesNotMatch(await text(page, '#status span'), /물/);
   assert.equal(await page.locator('#power svg').count(), 1, 'the power button is a symbol');
   assert.equal((await text(page, '#power')).trim(), '', 'and carries no words');
   assert.equal(await page.getAttribute('#power', 'aria-label'), '절전');

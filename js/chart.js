@@ -1,8 +1,7 @@
-// Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left 0–10 scale, temperature on a right 80–100 °C scale.
+// Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left 0–10 scale, temperature on a right 80–100 °C scale (0–100 for a cool shot).
+import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
-const TEMP_MIN = 80;
-const TEMP_MAX = 100;
 
 export function drawChart(canvas, { series, boundaries, axisMax }) {
   const ratio = globalThis.devicePixelRatio || 1;
@@ -21,6 +20,7 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
   const left = font * 2.6, right = font * 3.4, top = font * 1.2, bottom = font * 2.2;
   const x = (t) => left + (w - left - right) * (t / axisMax);
   const y = (v) => h - bottom - (h - top - bottom) * (v / 10);
+  const { min: TEMP_MIN, max: TEMP_MAX } = tempScale(series);
   const yTemp = (v) => y(10 * (Math.min(TEMP_MAX, Math.max(TEMP_MIN, v)) - TEMP_MIN) / (TEMP_MAX - TEMP_MIN));
 
   ctx.font = `${font}px -apple-system, "SF Pro Text", "Noto Sans KR", sans-serif`;
@@ -31,7 +31,7 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
     ctx.beginPath(); ctx.moveTo(left, y(v)); ctx.lineTo(w - right, y(v)); ctx.stroke();
     ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.fillText(String(v), left - font * .5, y(v));
     ctx.fillStyle = COLORS.temp; ctx.globalAlpha = .75; ctx.textAlign = 'left';
-    ctx.fillText(`${TEMP_MIN + v * 2}°`, w - right + font * .5, y(v));
+    ctx.fillText(`${TEMP_MIN + v * (TEMP_MAX - TEMP_MIN) / 10}°`, w - right + font * .5, y(v));
     ctx.globalAlpha = 1;
   }
   ctx.fillStyle = COLORS.text; ctx.textAlign = 'center';
