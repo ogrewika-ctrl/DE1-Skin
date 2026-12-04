@@ -2,10 +2,10 @@
 :root {
   /* Glass strength. On a slow tablet lower --glass-blur (0px turns the blur off). */
   --glass-blur: 18px;
-  --glass-fill: rgba(255, 255, 255, .13);
+  --glass-fill: rgba(255, 255, 255, .10);
   --glass-fill-strong: rgba(255, 255, 255, .34);
   --glass-edge: rgba(255, 255, 255, .30);
-  --chart-fill: rgba(12, 16, 26, .34);
+  --chart-fill: rgba(6, 9, 16, .46);
 
   --fg: #fff;
   --dim: rgba(255, 255, 255, .70);
@@ -159,20 +159,20 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
    Glass reads best over large, soft changes in brightness within one colour family. */
 #app[data-bg="dawn"] { --bg:
   radial-gradient(46vw 38vw at 62% 36%, rgba(170, 190, 225, .16) 0%, transparent 70%),
-  radial-gradient(70vw 60vw at 12% 0%, #51688f 0%, transparent 65%),
-  radial-gradient(60vw 60vw at 100% 100%, #2f4a63 0%, transparent 62%),
-  #141a26; }
+  radial-gradient(70vw 60vw at 12% 0%, #3d5e9e 0%, transparent 65%),
+  radial-gradient(60vw 60vw at 100% 100%, #1f4a78 0%, transparent 62%),
+  #0a0f1a; }
 #app[data-bg="espresso"] { --bg:
   radial-gradient(46vw 38vw at 64% 34%, rgba(255, 205, 150, .12) 0%, transparent 70%),
-  radial-gradient(70vw 60vw at 10% 0%, #8a5a34 0%, transparent 64%),
-  radial-gradient(60vw 60vw at 100% 100%, #4a3024 0%, transparent 62%),
-  #17120f; }
+  radial-gradient(70vw 60vw at 10% 0%, #93521f 0%, transparent 64%),
+  radial-gradient(60vw 60vw at 100% 100%, #4d2714 0%, transparent 62%),
+  #0f0a07; }
 #app[data-bg="aurora"] { --bg:
-  radial-gradient(62vw 52vw at 10% 6%, #c47a3c 0%, transparent 62%),
-  radial-gradient(56vw 56vw at 94% 18%, #3d6f9e 0%, transparent 64%),
-  radial-gradient(72vw 60vw at 58% 112%, #7b4160 0%, transparent 62%),
-  var(--base); }
-#app[data-bg="plain"] { --bg: linear-gradient(160deg, #262d3b 0%, #141922 100%); }
+  radial-gradient(62vw 52vw at 10% 6%, #b3621f 0%, transparent 62%),
+  radial-gradient(56vw 56vw at 94% 18%, #2866ad 0%, transparent 64%),
+  radial-gradient(72vw 60vw at 58% 112%, #822d60 0%, transparent 62%),
+  #0c111b; }
+#app[data-bg="plain"] { --bg: linear-gradient(160deg, #1f2a44 0%, #090d15 100%); }
 
 .panel .btn:disabled { opacity: .5; }
 
