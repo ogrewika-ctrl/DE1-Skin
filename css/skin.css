@@ -301,3 +301,4 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .icon { flex: none; aspect-ratio: 1; border-radius: 50%; padding: 0; display: grid; place-items: center; min-width: calc(var(--u) * 5.2); }
 .icon:disabled { opacity: .45; }
 .icon svg { width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.panel .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 1) calc(var(--u) * 1.2); }

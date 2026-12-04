@@ -26,7 +26,7 @@ test('load restores selection and lists from the workflow', async (t) => {
   assert.equal(s.ready, true);
   assert.equal(s.profiles.length, 3);
   assert.equal(s.profiles.find(p => p.id === s.profileId).title, 'Turbo Shot');
-  assert.deepEqual(s.beans.find(b => b.id === s.beanId), { id: 'bean-1', roaster: 'COFFEE LIBRE', name: 'Dark Libre', roast: 'Dark', batchId: 'batch-1' });
+  assert.deepEqual(s.beans.find(b => b.id === s.beanId), { id: 'bean-1', roaster: 'COFFEE LIBRE', name: 'Dark Libre', roast: 'Dark', roastDate: null, country: '', processing: '', batchId: 'batch-1' });
   assert.deepEqual(s.grinders, [{ id: 'grinder-1', model: 'OZIK BOLD MK2', step: 0.1 }]);
   assert.equal(s.tempDelta, 0);
   assert.equal(s.steamOn, true);
@@ -188,9 +188,10 @@ test('addBean registers, selects, and editBean and archiveBean update the workfl
   const bean = store.state.beans.at(-1);
   assert.equal(store.state.beanId, bean.id);
   assert.equal(mock.state.workflow.context.coffeeName, '에티오피아 구지 (Light)');
-  assert.equal(mock.state.batches.find(b => b.id === bean.batchId).roastLevel, 'Light');
-  await store.editBean(bean.id, { roaster: '리브레', name: '구지', roast: 'Medium' });
-  assert.equal(mock.state.workflow.context.coffeeName, '구지 (Medium)');
+  assert.equal(mock.state.batches.find(b => b.id === bean.batchId).roastLevel, 'light', 'stored the way DYE2 stores it');
+  await store.editBean(bean.id, { roaster: '리브레', name: '구지', roast: 'Medium Dark' });
+  assert.equal(mock.state.workflow.context.coffeeName, '구지 (Medium Dark)');
+  assert.equal(mock.state.batches.find(b => b.id === bean.batchId).roastLevel, 'medium-dark');
   await store.archiveBean(bean.id);
   assert.equal(store.state.beans.some(b => b.id === bean.id), false);
   assert.equal(store.state.beanId, null);
@@ -506,4 +507,31 @@ test('saving Visualizer settings reports when Decaid asks for authorisation', as
   const res = await store.saveVisualizer({ auto: false, username: 'x', password: '' });
   assert.match(res.error, /Plugins/);
   assert.equal(mock.state.visualizer.AutoUpload, true);
+});
+
+test('a bean carries the DYE2 details: roast date, origin and processing, shared through Decaid', async (t) => {
+  const { store, mock } = await setup(t);
+  await store.addBean({ roaster: '리브레', name: '구지', roast: 'Light', roastDate: '2026-11-20', country: '에티오피아', processing: 'washed' });
+  const bean = store.state.beans.at(-1);
+  assert.deepEqual({ roastDate: bean.roastDate, country: bean.country, processing: bean.processing }, { roastDate: '2026-11-20', country: '에티오피아', processing: 'washed' });
+  const stored = mock.state.beans.find(b => b.id === bean.id);
+  assert.equal(stored.country, '에티오피아');
+  assert.equal(stored.processing, 'washed');
+  assert.equal(mock.state.batches.find(b => b.id === bean.batchId).roastDate, '2026-11-20T00:00:00Z');
+  // clearing a detail clears it in Decaid too
+  await store.editBean(bean.id, { roaster: '리브레', name: '구지', roast: 'Light', roastDate: '', country: '', processing: 'natural' });
+  assert.equal(mock.state.beans.find(b => b.id === bean.id).country, null);
+  assert.equal(mock.state.beans.find(b => b.id === bean.id).processing, 'natural');
+  assert.equal(mock.state.batches.find(b => b.id === bean.batchId).roastDate, null);
+});
+
+test('beans entered in DYE2 are read with their details', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null });
+  Object.assign(mock.state.beans[1], { country: 'Brazil', processing: 'natural' });
+  Object.assign(mock.state.batches[1], { roastLevel: 'medium-dark', roastDate: '2026-11-02T00:00:00Z' });
+  const store = createStore(createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket }), { debounceMs: 30 });
+  t.after(async () => { store.close(); await mock.close(); });
+  await store.load();
+  const b = store.state.beans.find((x) => x.id === 'bean-2');
+  assert.deepEqual({ roast: b.roast, roastDate: b.roastDate, country: b.country, processing: b.processing }, { roast: 'Medium Dark', roastDate: '2026-11-02', country: 'Brazil', processing: 'natural' });
 });

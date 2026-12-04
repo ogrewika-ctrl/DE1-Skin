@@ -1,7 +1,7 @@
 // Application state and actions. No DOM. Talks to Decaid through the api object.
 import { problem as profileProblem } from './profile-edit.js';
 import {
-  round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast,
+  round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel,
   steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue,
 } from './logic.js';
 
@@ -396,25 +396,32 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
 
   const say = (text) => { notify(text); emit(); };
 
-  const toBean = (bean, batch) => ({ id: bean.id, roaster: bean.roaster, name: bean.name, roast: batch?.roastLevel ?? null, batchId: batch?.id ?? null });
+  // Beans live in Decaid's own list, the one DYE2 edits too, so an entry made on either side shows on the other.
+  const toBean = (bean, batch) => ({
+    id: bean.id, roaster: bean.roaster, name: bean.name, roast: roastLabel(batch?.roastLevel),
+    roastDate: batch?.roastDate ? String(batch.roastDate).slice(0, 10) : null,
+    country: bean.country ?? '', processing: bean.processing ?? '', batchId: batch?.id ?? null,
+  });
+  const text = (v) => String(v ?? '').trim() || null;
+  const beanFields = ({ roaster, name, country, processing }) => ({ roaster, name, country: text(country), processing: text(processing) });
+  const batchFields = ({ roast, roastDate }) => ({ roastLevel: roastValue(roast), roastDate: roastDate ? `${roastDate}T00:00:00Z` : null });
 
-  async function addBean({ roaster, name, roast }) {
+  async function addBean(entry) {
     try {
-      const bean = await api.post('/beans', { roaster, name });
-      const batch = await api.post(`/beans/${bean.id}/batches`, { roastLevel: roast || null });
+      const bean = await api.post('/beans', beanFields(entry));
+      const batch = await api.post(`/beans/${bean.id}/batches`, batchFields(entry));
       state.beans.push(toBean(bean, batch));
       await selectBean(bean.id);
     } catch { notify('원두를 등록하지 못했습니다.'); }
   }
 
-  async function editBean(id, { roaster, name, roast }) {
+  async function editBean(id, entry) {
     const bean = state.beans.find((b) => b.id === id);
     if (!bean) return;
     try {
-      await api.put(`/beans/${id}`, { roaster, name });
-      if (bean.batchId) await api.put(`/bean-batches/${bean.batchId}`, { roastLevel: roast || null });
-      else bean.batchId = (await api.post(`/beans/${id}/batches`, { roastLevel: roast || null })).id;
-      Object.assign(bean, { roaster, name, roast: roast || null });
+      const saved = await api.put(`/beans/${id}`, beanFields(entry));
+      const batch = bean.batchId ? await api.put(`/bean-batches/${bean.batchId}`, batchFields(entry)) : await api.post(`/beans/${id}/batches`, batchFields(entry));
+      Object.assign(bean, toBean(saved, batch));
       if (state.beanId === id) await sendWorkflow({ context: beanContext(bean) });
       else emit();
     } catch { notify('원두를 수정하지 못했습니다.'); }

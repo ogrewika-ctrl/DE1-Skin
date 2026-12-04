@@ -96,22 +96,27 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
 
   function beanForm(bean = null) {
     const panel = open(`<h2>${bean ? '원두 수정' : '원두 추가'}</h2>
-      <label>로스터리<input id="bean-roaster" type="text" autocomplete="off" value="${esc(bean?.roaster)}"></label>
+      <div class="grid2"><label>로스터리<input id="bean-roaster" type="text" autocomplete="off" value="${esc(bean?.roaster)}"></label>
       <label>원두명<input id="bean-name" type="text" autocomplete="off" value="${esc(bean?.name)}"></label>
       <label>배전도<select id="bean-roast"><option value="">선택 안 함</option>${
         ROAST_LEVELS.map((r) => `<option${r === bean?.roast ? ' selected' : ''}>${r}</option>`).join('')
       }</select></label>
+      <label>로스팅 날짜<input id="bean-date" type="date" value="${esc(bean?.roastDate ?? '')}"></label>
+      <label>산지<input id="bean-country" type="text" autocomplete="off" placeholder="예: 에티오피아" value="${esc(bean?.country)}"></label>
+      <label>가공<input id="bean-processing" type="text" autocomplete="off" placeholder="예: washed, natural" value="${esc(bean?.processing)}"></label></div>
+      <p class="hint">DYE2와 같은 목록에 저장됩니다. 여기서 넣으면 DYE2에도 보입니다.</p>
       ${actions('bean-save')}`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
     panel.querySelector('#bean-save').addEventListener('click', () => {
       const roaster = panel.querySelector('#bean-roaster').value.trim();
       const name = panel.querySelector('#bean-name').value.trim();
       const roast = panel.querySelector('#bean-roast').value;
+      const more = { roastDate: panel.querySelector('#bean-date').value, country: panel.querySelector('#bean-country').value, processing: panel.querySelector('#bean-processing').value };
       if (!roaster) return panel.querySelector('#bean-roaster').focus();
       if (!name) return panel.querySelector('#bean-name').focus();
       close();
-      if (bean) store.editBean(bean.id, { roaster, name, roast });
-      else store.addBean({ roaster, name, roast });
+      if (bean) store.editBean(bean.id, { roaster, name, roast, ...more });
+      else store.addBean({ roaster, name, roast, ...more });
     });
   }
 

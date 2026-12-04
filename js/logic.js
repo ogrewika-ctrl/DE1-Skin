@@ -1,6 +1,13 @@
 // Pure calculations. No DOM, no network.
 
 export const ROAST_LEVELS = ['Light', 'Medium Light', 'Medium', 'Medium Dark', 'Dark'];
+// DYE2 stores the level as 'medium-dark'; this skin shows 'Medium Dark'. Both spellings are read.
+const roastKey = (text) => String(text ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+export const roastValue = (label) => (label ? roastKey(label) : null);
+export function roastLabel(stored) {
+  if (!stored) return null;
+  return ROAST_LEVELS.find((l) => roastKey(l) === roastKey(stored)) ?? String(stored);
+}
 
 const decimals = (step) => {
   const s = String(step);

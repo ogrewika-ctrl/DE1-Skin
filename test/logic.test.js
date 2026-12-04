@@ -53,6 +53,14 @@ test('coffeeNameWithRoast appends the roast in brackets', () => {
   assert.equal(L.coffeeNameWithRoast('Dark Libre', ''), 'Dark Libre');
   assert.equal(L.coffeeNameWithRoast('Dark Libre', null), 'Dark Libre');
   assert.deepEqual(L.ROAST_LEVELS, ['Light', 'Medium Light', 'Medium', 'Medium Dark', 'Dark']);
+  // DYE2 stores the level in lower case with a hyphen; older entries of this skin used the label itself
+  assert.equal(L.roastValue('Medium Dark'), 'medium-dark');
+  assert.equal(L.roastValue(''), null);
+  assert.equal(L.roastLabel('medium-dark'), 'Medium Dark');
+  assert.equal(L.roastLabel('Medium Dark'), 'Medium Dark');
+  assert.equal(L.roastLabel('light'), 'Light');
+  assert.equal(L.roastLabel(null), null);
+  assert.equal(L.roastLabel('City+'), 'City+', 'an unknown level is shown as it is');
 });
 
 test('steam off sends 0 and remembers; on restores, defaults to 148, clamps', () => {
