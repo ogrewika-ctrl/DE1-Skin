@@ -132,10 +132,12 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
       item('Streamline 스킨으로 전환 (프로파일 편집, 샷 기록)', 'data-act="streamline"')}${
       store.state.simulated === null ? '' : item(store.state.simulated ? '가상 머신·저울 끄기' : '가상 머신·저울 켜기 (머신 없이 시험)', 'data-act="simulate"')}${
+      store.state.workflow?.rinseData ? item('플러시 시간 · 유량', 'data-act="flush"') : ''}${
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
+      if (act === 'flush') return flushForm();
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'simulate') { close(); store.toggleSimulation(); return; }
       if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
@@ -145,6 +147,23 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
   }
 
   const visualizerMenu = () => settingsMenu('Visualizer 계정과 자동 업로드는 Decaid 대시보드의 Plugins에서 설정합니다.');
+
+  function flushForm() {
+    const rinse = store.state.workflow?.rinseData;
+    if (!rinse) return;
+    const panel = open(`<h2>플러시 설정</h2>
+      <label>시간 (초, 1–60)<input id="flush-seconds" type="text" inputmode="numeric" autocomplete="off" value="${esc(rinse.duration)}"></label>
+      <label>유량 (mL/s, 1–8)<input id="flush-flow" type="text" inputmode="decimal" autocomplete="off" value="${esc(rinse.flow)}"></label>
+      <p class="hint" id="flush-note"></p>
+      ${actions('flush-save')}`);
+    panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
+    panel.querySelector('#flush-save').addEventListener('click', async () => {
+      const ok = await store.setFlush({ duration: panel.querySelector('#flush-seconds').value, flow: panel.querySelector('#flush-flow').value });
+      if (ok) return close();
+      const note = panel.querySelector('#flush-note');
+      if (note) note.textContent = '시간은 1–60 사이의 정수, 유량은 1–8 사이의 숫자로 입력해 주세요.';
+    });
+  }
 
   const FIELDS = {
     temp: { title: '온도 (°C)', hint: '60–105 사이의 숫자', read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
@@ -173,5 +192,5 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
   }
 
-  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerMenu, valueForm, close };
+  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerMenu, valueForm, flushForm, close };
 }

@@ -297,6 +297,18 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     if (state.machine.state === 'idle') return requestState('sleeping');
   }
 
+  // Flush time and flow live in the workflow. Ranges are the ones Decaid's own editor uses (1–8 mL/s, up to 60 s).
+  async function setFlush({ duration, flow }) {
+    if (!state.workflow) return false;
+    const num = (v) => { const t = String(v ?? '').trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
+    const d = num(duration);
+    const f = num(flow);
+    if (!(Number.isInteger(d) && d >= 1 && d <= 60 && f >= 1 && f <= 8)) return false;
+    await flushPending();
+    const current = state.workflow.rinseData ?? {};
+    return sendWorkflow({ rinseData: { targetTemperature: current.targetTemperature ?? 90, duration: d, flow: Math.round(f * 10) / 10 } });
+  }
+
   async function toggleSteam() {
     if (!state.workflow) return;
     await flushPending();
@@ -499,7 +511,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, flush, toggleSleep, toggleSteam, toggleSimulation,
+    start, stop, flush, setFlush, toggleSleep, toggleSteam, toggleSimulation,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

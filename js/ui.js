@@ -115,7 +115,9 @@ export function mountUi(root, store, handlers = {}) {
     txt(el.go, running ? '정지' : '추출 시작');
     attr(el.go, 'data-running', String(running));
     el.go.disabled = !(running || st.canStart);
-    txt(el.flush, flushing ? '플러시 정지' : '플러시');
+    txt(el.flush.querySelector('b'), flushing ? '플러시 정지' : '플러시');
+    const rinse = s.workflow?.rinseData;
+    txt(el.flush.querySelector('small'), rinse ? `${rinse.duration}초 · ${Number(rinse.flow).toFixed(1)} mL/s` : '');
     el.flush.disabled = !(flushing || st.canFlush);
 
     // notice
@@ -167,7 +169,7 @@ export function mountUi(root, store, handlers = {}) {
     repeat($(field).querySelector('.plus'), () => store.adjust(field, 1));
   }
   press(el.go, { tap: () => (store.state.machine.state === 'espresso' ? store.stop() : store.start()) });
-  press(el.flush, { tap: () => store.flush() });
+  press(el.flush, { tap: () => store.flush(), hold: () => handlers.onFlushSettings?.() }); // hold: time and flow
 
   schedule();
   return { render: schedule };

@@ -424,3 +424,14 @@ test('editGrinder changes the name and the step of +/-', async (t) => {
   assert.equal(mock.state.grinders.at(-1).settingSmallStep, 0.5);
   assert.equal(mock.state.workflow.context.grinderModel, 'Niche Zero');
 });
+
+test('setFlush saves the flush time and flow, and refuses values outside Decaid\'s ranges', async (t) => {
+  const { store, mock } = await setup(t);
+  assert.equal(await store.setFlush({ duration: '5', flow: '4,5' }), true);
+  assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
+  assert.equal(store.state.workflow.rinseData.duration, 5);
+  for (const bad of [{ duration: '61', flow: '4' }, { duration: '0', flow: '4' }, { duration: '5', flow: '9' }, { duration: '5', flow: '0.5' }, { duration: 'x', flow: '4' }, { duration: '5.5', flow: '4' }]) {
+    assert.equal(await store.setFlush(bad), false, JSON.stringify(bad));
+  }
+  assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
+});

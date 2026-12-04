@@ -120,13 +120,41 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   assert.equal(await page.locator('#phases .ph.now').count(), 0);
 });
 
+const hold = async (page, sel) => {
+  const box = await page.locator(sel).first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(750);
+  await page.mouse.up();
+};
+
 await scenario('flushes', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   await page.click('#flush');
-  await expectText(page, '#flush', '플러시 정지');
+  await expectText(page, '#flush b', '플러시 정지');
   assert.equal(mock.state.machine.state, 'flush');
   await page.click('#flush');
-  await expectText(page, '#flush', '플러시');
+  await expectText(page, '#flush b', '플러시');
+});
+
+await scenario('flush time and flow are shown and can be changed', {}, async ({ page, mock }) => {
+  await expectText(page, '#flush small', '10초 · 6.0 mL/s');
+  await hold(page, '#flush');
+  await expectText(page, '#sheet h2', '플러시 설정');
+  assert.equal(mock.state.machine.state, 'idle', 'holding does not start a flush');
+  await page.fill('#flush-seconds', '99');
+  await page.click('#flush-save');
+  await expectText(page, '#flush-note', /1–60/);
+  await page.fill('#flush-seconds', '5');
+  await page.fill('#flush-flow', '4,5');
+  await page.click('#flush-save');
+  await expectText(page, '#flush small', '5초 · 4.5 mL/s');
+  assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
+  // also reachable from the settings menu
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flush"]');
+  assert.equal(await page.inputValue('#flush-seconds'), '5');
+  await noOverflow(page);
 });
 
 await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) => {
@@ -159,13 +187,6 @@ await scenario('works with nothing registered', { seed: 'empty' }, async ({ page
   await noOverflow(page);
 });
 
-const hold = async (page, sel) => {
-  const box = await page.locator(sel).first().boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(750);
-  await page.mouse.up();
-};
 
 await scenario('registers a bean through the dialog', {}, async ({ page, mock }) => {
   await page.click('#beans [data-add]');
