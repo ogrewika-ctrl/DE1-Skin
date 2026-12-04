@@ -168,9 +168,9 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
   radial-gradient(60vw 60vw at 100% 100%, #4d2714 0%, transparent 62%),
   #0f0a07; }
 #app[data-bg="aurora"] { --bg:
-  radial-gradient(62vw 52vw at 10% 6%, #b3621f 0%, transparent 62%),
-  radial-gradient(56vw 56vw at 94% 18%, #2866ad 0%, transparent 64%),
-  radial-gradient(72vw 60vw at 58% 112%, #822d60 0%, transparent 62%),
+  radial-gradient(62vw 52vw at 10% 6%, #7a4a26 0%, transparent 62%),
+  radial-gradient(56vw 56vw at 94% 18%, #254c7a 0%, transparent 64%),
+  radial-gradient(72vw 60vw at 58% 112%, #582846 0%, transparent 62%),
   #0c111b; }
 #app[data-bg="plain"] { --bg: linear-gradient(160deg, #1f2a44 0%, #090d15 100%); }
 
