@@ -174,6 +174,7 @@ export function mountUi(root, store, handlers = {}) {
     },
     hold: (e) => { const b = beanOf(e); if (b?.dataset.id) handlers.onBeanMenu?.(b.dataset.id); },
   });
+  press($('dye'), { tap: () => handlers.onDye?.() });
   press(el.power, { tap: () => store.toggleSleep() });
   press($('r-weight'), { tap: () => { if (!store.state.scale.connected) store.connectScale(); } });
   press(el.saver, { tap: () => store.toggleSleep() });

@@ -67,7 +67,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['beans', 'status', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -268,6 +268,20 @@ await scenario('the settings menu can look for the scale and says when none is f
   await page.click('#sheet [data-act="scale"]');
   await expectText(page, '#notice', /저울을 찾지 못했습니다/, 8000); // the skin waits a few seconds for the scale to report in
   assert.equal(mock.state.scans, 1);
+});
+
+await scenario('the DYE button opens the DYE2 plugin and tells it the way back', {}, async ({ page, mock }) => {
+  await expectText(page, '#dye', 'DYE');
+  await page.click('#dye');
+  await page.waitForURL(/\/api\/v1\/plugins\/dye2\.reaplugin\/dashboard\?return=/);
+  const back = new URL(page.url()).searchParams.get('return');
+  assert.equal(back, `http://127.0.0.1:${mock.skinPort}/?apiPort=${mock.port}`);
+});
+
+await scenario('the DYE button says so when DYE2 is not installed', { dyePlugin: false }, async ({ page }) => {
+  await page.click('#dye');
+  await expectText(page, '#notice', /DYE2 플러그인이 없습니다/);
+  assert.match(page.url(), /apiPort=/, 'stays on the skin');
 });
 
 await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) => {

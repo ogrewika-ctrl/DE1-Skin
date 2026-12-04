@@ -21,7 +21,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     water: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
-    visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, simulated: null,
+    visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, simulated: null,
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
     notice: null,
@@ -394,6 +394,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     return scaleSearch;
   }
 
+  const say = (text) => { notify(text); emit(); };
+
   const toBean = (bean, batch) => ({ id: bean.id, roaster: bean.roaster, name: bean.name, roast: batch?.roastLevel ?? null, batchId: batch?.id ?? null });
 
   async function addBean({ roaster, name, roast }) {
@@ -536,6 +538,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     steamMemory = steamStored.value?.remembered ?? null;
     // The settings screen is a separate plugin and is not always installed.
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
+    state.dyeUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'dye2.reaplugin' && p.loaded);
     state.simulated = Array.isArray(settings?.simulatedDevices) ? settings.simulatedDevices.includes('machine') : null;
     adoptVisualizer(viz);
     state.ghc = typeof info?.GHC === 'boolean' ? info.GHC : null;
@@ -569,7 +572,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

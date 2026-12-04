@@ -187,3 +187,13 @@ const two = (n) => String(n).padStart(2, '0');
 export function clockText(d) {
   return { time: `${two(d.getHours())}:${two(d.getMinutes())}`, date: `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEKDAYS[d.getDay()]}요일` };
 }
+
+// ---- DYE2 (Decaid's plugin for beans, grinders and shot notes) ----
+// `return` is where DYE2 sends the user back. Inside Decaid a skin's own port can change, port 3000 always leads to the active skin.
+export function dyeUrl({ host, port, href, decaidServed }) {
+  let back = href;
+  if (decaidServed) {
+    try { const u = new URL(href); u.port = '3000'; back = u.href; } catch { /* keep the address as it is */ }
+  }
+  return `http://${host}:${port}/api/v1/plugins/dye2.reaplugin/dashboard?return=${encodeURIComponent(back)}`;
+}

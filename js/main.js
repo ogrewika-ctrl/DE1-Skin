@@ -4,6 +4,7 @@ import { mountUi } from './ui.js';
 import { createSheets } from './sheets.js';
 import { createProfileEditor } from './profile-editor.js';
 import { createNumpad } from './numpad.js';
+import { dyeUrl } from './logic.js';
 
 const SKIN_NAME = 'DE1 Glass';
 const params = new URLSearchParams(location.search);
@@ -18,6 +19,13 @@ const openSettings = () => {
 
 // Inside the Decaid app `window.decentApp.switchSkin` performs the switch; in a plain browser it does nothing.
 const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.decentApp.switchSkin('streamline.js') : false);
+
+// DYE2 is a Decaid plugin with its own pages; it sends the user back to the address it is given.
+const openDye = () => {
+  if (!store.state.dyeUi) return store.say('DYE2 플러그인이 없습니다. Decaid 대시보드의 Plugins에서 설치하거나 켜 주세요.');
+  const decaidServed = Boolean(globalThis.__DECENT_HOST__ || document.querySelector('script[src*="/__decent/skin-api.js"]'));
+  location.href = dyeUrl({ host: api.host, port: api.port, href: location.href, decaidServed });
+};
 
 const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
 
@@ -57,6 +65,7 @@ const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
 const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, onEditProfile: editor.open, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
+  onDye: openDye,
   onEditValue: sheets.valueForm,
   onTool: sheets.toolPanel,
   onPickProfile: sheets.pickProfile,

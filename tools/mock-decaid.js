@@ -67,11 +67,11 @@ const merge = (base, patch) => {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true } = {}) {
+export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true, dyePlugin = true } = {}) {
   const state = seedState(seed);
   state.settings = { simulatedDevices: [] };
   state.scans = 0;
-  state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : [])];
+  state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : []), ...(dyePlugin ? [{ id: 'dye2.reaplugin', loaded: true }] : [])];
   const fail = [];
   const sockets = { snapshot: new Set(), scale: new Set(), devices: new Set(), water: new Set() };
   const send = (set, msg) => { const s = JSON.stringify(msg); for (const ws of set) if (ws.readyState === 1) ws.send(s); };
@@ -211,6 +211,7 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       if (scaleInReach && !state.scale.connected) control.setScaleConnected(true); // a scan fills the empty scale slot
       return [200, []];
     }
+    if (p === '/plugins/dye2.reaplugin/dashboard' && method === 'GET') return dyePlugin ? [200, { mock: 'dye2 dashboard' }] : [404, { error: 'not loaded' }];
     if (p === '/plugins/settings.reaplugin/ui' && method === 'GET') {
       return state.plugins.some(x => x.id === 'settings.reaplugin' && x.loaded) ? [200, { mock: 'settings page' }] : [404, { error: 'plugin with settings.reaplugin not loaded' }];
     }

@@ -143,3 +143,12 @@ test('clockText gives the time and a Korean date for the sleep screen', () => {
   assert.deepEqual(L.clockText(new Date(2026, 11, 4, 7, 5)), { time: '07:05', date: '12월 4일 금요일' });
   assert.deepEqual(L.clockText(new Date(2027, 0, 3, 23, 59)), { time: '23:59', date: '1월 3일 일요일' });
 });
+
+test('dyeUrl points at the DYE2 dashboard and hands it the way back', () => {
+  const at = (href, served) => new URL(L.dyeUrl({ host: '10.0.0.5', port: 8080, href, decaidServed: served }));
+  const dev = at('http://10.0.0.5:5500/index.html?x=1', false);
+  assert.equal(dev.origin + dev.pathname, 'http://10.0.0.5:8080/api/v1/plugins/dye2.reaplugin/dashboard');
+  assert.equal(dev.searchParams.get('return'), 'http://10.0.0.5:5500/index.html?x=1');
+  // Inside Decaid the skin's own port can change; port 3000 always leads back to the active skin.
+  assert.equal(at('http://10.0.0.5:24801/', true).searchParams.get('return'), 'http://10.0.0.5:3000/');
+});
