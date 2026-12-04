@@ -556,3 +556,43 @@ test('the temperature can be set below 60, down to 0 as in the classic app', asy
   await until(() => mock.state.workflow.profile.steps.every((s) => s.temperature === 0));
   assert.equal(store.state.workflow.profile.steps[0].temperature, 0, 'never below zero');
 });
+
+test('flow calibration is read from the machine and can be changed', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.state.flowCal === 1);
+  assert.equal(await store.setFlowCal('1.08'), true);
+  assert.equal(store.state.flowCal, 1.08);
+  assert.equal(mock.state.calibration.flowMultiplier, 1.08);
+  assert.equal(await store.setFlowCal('3'), false, 'outside 0.13–2.00');
+  assert.equal(mock.state.calibration.flowMultiplier, 1.08);
+});
+
+test('a failed flow calibration write keeps the old value and says so', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.state.flowCal === 1);
+  mock.control.failNext(/calibration/);
+  assert.equal(await store.setFlowCal('1.2'), false);
+  assert.equal(store.state.flowCal, 1);
+  assert.match(store.state.notice, /유량 보정/);
+});
+
+test('the tank is calibrated from the level the user reports and remembered', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.state.water === 45.2);
+  assert.equal(store.state.tankFull, null);
+  assert.equal(await store.calibrateTank('90'), true);
+  assert.equal(store.state.tankFull, 50.2);
+  await until(() => mock.state.store['de1-glass/tank']?.fullMm === 50.2);
+  assert.equal(await store.calibrateTank('3'), false);
+  assert.equal(store.state.tankFull, 50.2);
+});
+
+test('a stored tank calibration is loaded', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null });
+  mock.state.store['de1-glass/tank'] = { fullMm: 48.4 };
+  const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
+  const store = createStore(api, { debounceMs: 30 });
+  t.after(async () => { store.close(); await mock.close(); });
+  await store.load();
+  assert.equal(store.state.tankFull, 48.4);
+});

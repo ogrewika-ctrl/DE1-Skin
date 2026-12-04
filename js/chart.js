@@ -36,7 +36,7 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
   }
   ctx.fillStyle = COLORS.text; ctx.textAlign = 'center';
   const tick = axisMax > 60 ? 10 : 5;
-  for (let t = 0; t <= axisMax; t += tick) ctx.fillText(`${t}s`, x(t), h - bottom / 2);
+  for (let t = 0; t <= axisMax + 0.001; t += tick) ctx.fillText(`${t}s`, x(t), h - bottom / 2);
 
   ctx.strokeStyle = COLORS.text; ctx.setLineDash([4, 4]);
   for (const b of boundaries) { ctx.beginPath(); ctx.moveTo(x(b), top); ctx.lineTo(x(b), h - bottom); ctx.stroke(); }
@@ -48,7 +48,11 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
     ctx.beginPath();
     const points = series.filter((d) => typeof d[key] === 'number'); // no scale → no weight trace
     if (points.length === 0) return;
-    points.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    // A curve through the midpoints of neighbouring samples rounds the corners between them; both ends stay on their samples.
+    const pts = points.map((d) => [x(d.t), map(d[key])]);
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    if (pts.length > 1) ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
     ctx.stroke();
     const last = points[points.length - 1];
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * 1.6, 0, Math.PI * 2); ctx.fill();

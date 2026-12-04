@@ -2,7 +2,7 @@
 import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, flowCalValue,
 } from './logic.js';
 
 const NS = 'de1-glass';
@@ -18,7 +18,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     ready: false, connected: false, apiUp: true,
     machine: { state: 'idle', substate: 'idle', pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0, frame: 0 },
     scale: { connected: false, weight: 0, weightFlow: null },
-    water: null,
+    water: null, tankFull: null, flowCal: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
     visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, charging: null, simulated: null,
@@ -404,6 +404,35 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
 
   const say = (text) => { notify(text); emit(); };
 
+  // The machine's flow multiplier. Decaid reads it from the machine each time, so it is only known while one is connected.
+  async function readFlowCal() {
+    try {
+      const got = await api.get('/machine/calibration');
+      if (typeof got?.flowMultiplier === 'number') { state.flowCal = Math.round(got.flowMultiplier * 100) / 100; emit(); }
+    } catch { /* unknown stays unknown */ }
+  }
+  async function setFlowCal(input) {
+    const value = flowCalValue(input);
+    if (value === null) return false;
+    try { await api.post('/machine/calibration', { flowMultiplier: value }); state.flowCal = value; emit(); return true; }
+    catch { notify('유량 보정 값을 머신에 쓰지 못했습니다.'); emit(); return false; }
+  }
+
+  // The user says how full the tank is now; the height of a full tank is worked out from that and kept.
+  async function calibrateTank(percentNow) {
+    const full = tankFullMm(state.water, percentNow);
+    if (full === null) return false;
+    state.tankFull = full;
+    emit();
+    api.post(`/store/${NS}/tank`, { fullMm: full }).catch(() => { notify('물탱크 보정 값을 저장하지 못했습니다. 다시 켜면 처음 값으로 돌아갑니다.'); emit(); });
+    return true;
+  }
+  async function resetTank() {
+    state.tankFull = null;
+    emit();
+    api.post(`/store/${NS}/tank`, { fullMm: null }).catch(() => {});
+  }
+
   // Beans live in Decaid's own list, the one DYE2 edits too, so an entry made on either side shows on the other.
   const toBean = (bean, batch) => ({
     id: bean.id, roaster: bean.roaster, name: bean.name, roast: roastLabel(batch?.roastLevel),
@@ -532,13 +561,14 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function load() {
     const safe = (p, fallback) => p.catch(() => fallback);
     // The lists must load: showing "no beans" after a failed read would invite registering them again.
-    const [workflow, profiles, beans, grinders, combosStored, steamStored, viz, plugins, settings, info] = await Promise.all([
+    const [workflow, profiles, beans, grinders, combosStored, steamStored, tankStored, viz, plugins, settings, info] = await Promise.all([
       api.get('/workflow'),
       api.get('/profiles'),
       api.get('/beans'),
       api.get('/grinders'),
       readKv('combos'),
       readKv('steam'),
+      readKv('tank'),
       safe(api.get('/plugins/visualizer.reaplugin/settings'), null),
       safe(api.get('/plugins'), []),
       safe(api.get('/settings'), null),
@@ -551,6 +581,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     combos = asObject(combosStored.value);
     combosLoaded = combosStored.ok;
     steamMemory = steamStored.value?.remembered ?? null;
+    state.tankFull = tankStored.value?.fullMm > 0 ? tankStored.value.fullMm : null;
+    readFlowCal();
     // The settings screen is a separate plugin and is not always installed.
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
     state.charging = typeof settings?.chargingMode === 'string' ? settings.chargingMode : null;
@@ -571,6 +603,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (!Array.isArray(msg.devices)) return;
       state.connected = msg.devices.some((d) => d.type === 'machine' && d.state === 'connected');
       // The machine may connect after the screen loads; ask once it is there.
+      if (state.connected && state.flowCal === null) readFlowCal();
       if (state.connected && state.ghc === null) api.get('/machine/info').then((i) => { if (typeof i?.GHC === 'boolean') { state.ghc = i.GHC; emit(); } }).catch(() => {});
       emit();
     }));
@@ -588,7 +621,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say, nextCharging,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say, nextCharging, setFlowCal, calibrateTank, resetTank,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

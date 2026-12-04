@@ -142,8 +142,23 @@ export function createPhaseTracker(stepNames) {
   };
 }
 
+// The time axis shows 30 s until the shot is longer, then ends exactly at the newest sample: the trace is squeezed, never cut off.
 export function axisMax(tSeconds) {
-  return Math.max(30, (Math.floor(tSeconds / 10) + 1) * 10);
+  return Math.max(30, tSeconds);
+}
+
+// The trace up to a moment between two samples, ending in a point on the straight line between them.
+// Drawing a little further each frame makes the line glide instead of jumping from sample to sample.
+export function reveal(series, t) {
+  const n = series.length;
+  if (n === 0 || t >= series[n - 1].t) return series;
+  const i = series.findIndex((d) => d.t >= t);
+  if (i <= 0) return series.slice(0, 1);
+  const a = series[i - 1], b = series[i];
+  if (b.t === t) return series.slice(0, i + 1);
+  const k = (t - a.t) / (b.t - a.t);
+  const mix = (key) => (typeof a[key] === 'number' && typeof b[key] === 'number' ? a[key] + (b[key] - a[key]) * k : a[key]);
+  return [...series.slice(0, i), { t, p: mix('p'), f: mix('f'), temp: mix('temp'), w: mix('w'), wf: mix('wf') }];
 }
 
 // Flush, hot water and steam: where each lives in the workflow and what can be set.
@@ -214,9 +229,27 @@ export const nextCharging = (mode) => CHARGING[(CHARGING.findIndex(([id]) => id 
 // The machine reports the level in mm. A full tank reads about 67 mm (the top of the classic app's mm-to-mL table);
 // the tank is close to straight-sided, so the share of that height is shown as the share of water.
 const TANK_FULL_MM = 67;
-export function waterPercent(mm) {
+export function waterPercent(mm, fullMm = null) {
   if (typeof mm !== 'number' || !Number.isFinite(mm)) return null;
-  return Math.round(100 * Math.min(1, Math.max(0, mm / TANK_FULL_MM)));
+  return Math.round(100 * Math.min(1, Math.max(0, mm / (fullMm > 0 ? fullMm : TANK_FULL_MM))));
+}
+
+// Tanks and sensors differ, so the user can say how full the tank is right now; the height of a full tank follows from that.
+// Below 10 % the reading is too small to judge by.
+export function tankFullMm(mm, percentNow) {
+  const pct = Number(percentNow);
+  if (typeof mm !== 'number' || !(mm > 0) || !(pct >= 10 && pct <= 100)) return null;
+  return Math.round(mm * 1000 / pct) / 10;
+}
+
+// ---- flow calibration ----
+// The machine's flow multiplier, in the range the classic app and Streamline allow.
+export const FLOW_CAL_MIN = 0.13;
+export const FLOW_CAL_MAX = 2;
+export function flowCalValue(input) {
+  if (input === '' || input === null) return null;
+  const n = Math.round(Number(input) * 100) / 100;
+  return Number.isFinite(n) && n >= FLOW_CAL_MIN && n <= FLOW_CAL_MAX ? n : null;
 }
 
 // ---- temperature scale of the shot chart ----

@@ -116,11 +116,9 @@ test('phase tracker tolerates a frame beyond the named steps', () => {
   assert.equal(t.phases()[3].name, '단계 4');
 });
 
-test('axisMax starts at 30 and grows by tens', () => {
+test('axisMax starts at 30', () => {
   assert.equal(L.axisMax(0), 30);
   assert.equal(L.axisMax(29.9), 30);
-  assert.equal(L.axisMax(30), 40);
-  assert.equal(L.axisMax(47), 50);
 });
 
 const { machineStatus } = await import('../js/logic.js');
@@ -185,4 +183,47 @@ test('tempScale keeps 80–100 for hot shots and widens to 0–100 when a shot r
   assert.deepEqual(L.tempScale([]), { min: 80, max: 100 });
   assert.deepEqual(L.tempScale([{ temp: 92 }, { temp: 55 }]), { min: 0, max: 100 });
   assert.deepEqual(L.tempScale([{ temp: null }, {}]), { min: 80, max: 100 });
+});
+
+test('the time axis shrinks smoothly so the trace never passes its right edge', () => {
+  assert.equal(L.axisMax(0), 30);
+  assert.equal(L.axisMax(29.9), 30);
+  assert.equal(L.axisMax(30.4), 30.4);
+  assert.equal(L.axisMax(47), 47);
+  for (let t = 0; t < 120; t += 0.25) assert.ok(L.axisMax(t) >= t);
+});
+
+test('waterPercent uses the calibrated height of a full tank when there is one', () => {
+  assert.equal(L.waterPercent(43.6, 48.4), 90);
+  assert.equal(L.waterPercent(60, 48.4), 100);
+  assert.equal(L.waterPercent(45.2, null), 67, 'no calibration: the table height');
+});
+
+test('tankFullMm derives the full height from what the user says the tank holds now', () => {
+  assert.equal(L.tankFullMm(43.6, 90), 48.4);
+  assert.equal(L.tankFullMm(50, 100), 50);
+  assert.equal(L.tankFullMm(0, 90), null, 'no reading');
+  assert.equal(L.tankFullMm(null, 90), null);
+  assert.equal(L.tankFullMm(40, 5), null, 'too little water to judge by');
+  assert.equal(L.tankFullMm(40, 120), null);
+});
+
+test('flowCalValue accepts 0.13–2.00 in hundredths', () => {
+  assert.equal(L.flowCalValue('1.234'), 1.23);
+  assert.equal(L.flowCalValue(0.13), 0.13);
+  assert.equal(L.flowCalValue(2), 2);
+  assert.equal(L.flowCalValue(0.1), null);
+  assert.equal(L.flowCalValue(2.01), null);
+  assert.equal(L.flowCalValue('abc'), null);
+  assert.equal(L.flowCalValue(''), null);
+});
+
+test('reveal cuts the trace at a moment between two samples', () => {
+  const s = [{ t: 0, p: 0, f: 2, temp: 90, w: 0, wf: null }, { t: 1, p: 4, f: 1, temp: 92, w: 1, wf: null }, { t: 2, p: 8, f: 3, temp: 92, w: 2, wf: 1 }];
+  assert.deepEqual(L.reveal(s, 5), s, 'past the end: everything');
+  const cut = L.reveal(s, 1.5);
+  assert.equal(cut.length, 3);
+  assert.deepEqual(cut[2], { t: 1.5, p: 6, f: 2, temp: 92, w: 1.5, wf: null });
+  assert.deepEqual(L.reveal(s, 1), s.slice(0, 2));
+  assert.deepEqual(L.reveal([], 3), []);
 });

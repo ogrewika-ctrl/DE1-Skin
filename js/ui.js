@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, TOOLS, toolSummary, clockText, waterPercent } from './logic.js';
+import { profileTemperature, axisMax, reveal, TOOLS, toolSummary, clockText, waterPercent } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -58,6 +58,8 @@ export function mountUi(root, store, handlers = {}) {
 
   let chartKey = '';
 
+  const raf = globalThis.requestAnimationFrame ?? ((fn) => setTimeout(fn, 16));
+
   function render() {
     const s = store.state;
     if (!s.ready) return;
@@ -81,7 +83,7 @@ export function mountUi(root, store, handlers = {}) {
     if (s.connected) facts.push(`그룹 ${fixed(s.machine.groupTemp)}°C`);
     if (s.simulated) facts.push('가상 기기');
     txt(el.status.querySelector('span'), facts.join(' · '));
-    const tank = waterPercent(s.water);
+    const tank = waterPercent(s.water, s.tankFull);
     $('water').hidden = tank === null;
     if (tank !== null) { txt($('water').querySelector('b'), `${tank}%`); attr($('water'), 'data-low', String(tank <= 15)); attr($('water'), 'aria-label', `물탱크 ${tank}%`); }
     el.power.disabled = !(s.connected && s.machine.state === 'idle'); // sleep is offered only when nothing is running
@@ -110,7 +112,9 @@ export function mountUi(root, store, handlers = {}) {
       ? s.shot.phases
       : (s.workflow.profile?.steps ?? []).map((step, i) => ({ name: step.name || `단계 ${i + 1}`, seconds: 0, status: 'todo' }));
     html(el.phases, phases.map((p) =>
-      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
+      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join('')
+      // the whole shot, kept after it ends
+      + `<div class="tot"><small>총</small><b>${s.shot.series.length ? `${fixed(s.shot.seconds)}초` : ''}</b></div>`);
 
     // actions
     txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
@@ -139,12 +143,45 @@ export function mountUi(root, store, handlers = {}) {
       chartKey = key;
       attr(el.chart, 'data-mode', planned ? 'preview' : 'shot');
       if (planned) drawPreview(el.chart, preview(s.workflow.profile ?? {}), -1, '프로파일 미리보기 (목표값)');
-      else drawChart(el.chart, { series, boundaries: s.shot.boundaries, axisMax: axisMax(series.length ? series[series.length - 1].t : 0) });
+      else {
+        if (series.length !== shownCount) { shownCount = series.length; arrivedAt = now(); }
+        drawShot();
+        if (s.shot.running) glide();
+      }
     }
   }
 
+  // While a shot runs the newest stretch of the trace is drawn a little further each frame,
+  // from the sample before last to the last one, so the line and the shrinking time axis move without jumps.
+  let shownCount = 0;
+  let arrivedAt = 0;
+  let gliding = false;
+  const now = () => globalThis.performance?.now?.() ?? Date.now();
+  function drawShot() {
+    const { series, boundaries, running } = store.state.shot;
+    const n = series.length;
+    let shown = series;
+    if (running && n >= 2) {
+      const gap = Math.min(1, series[n - 1].t - series[n - 2].t);
+      shown = reveal(series, series[n - 1].t - gap + Math.min(gap, (now() - arrivedAt) / 1000));
+    }
+    const axis = axisMax(shown.length ? shown[shown.length - 1].t : 0);
+    attr(el.chart, 'data-axis', axis.toFixed(1));
+    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis });
+  }
+  function glide() {
+    if (gliding) return;
+    gliding = true;
+    const step = () => {
+      const s = store.state;
+      if (!s.shot.running || s.shot.series.length === 0) { gliding = false; return; }
+      drawShot();
+      raf(step);
+    };
+    raf(step);
+  }
+
   let queued = false;
-  const raf = globalThis.requestAnimationFrame ?? ((fn) => setTimeout(fn, 16));
   const schedule = () => {
     if (queued) return;
     queued = true;

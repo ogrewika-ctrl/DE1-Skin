@@ -121,6 +121,12 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   await expectText(page, '#go', '추출 시작');
   assert.equal(mock.state.machine.state, 'idle');
   assert.equal(await page.locator('#phases .ph.now').count(), 0);
+  // the whole shot's time stays on screen, next to the time of each step
+  const total = parseFloat(await text(page, '#phases .tot b'));
+  assert.ok(total > 1 && total < 30, `total time ${total}`); // the mock runs faster than a real machine
+  assert.match(await text(page, '#phases .tot b'), /^\d+\.\d초$/);
+  // the time axis ends at or after the newest sample
+  await until(async () => Number(await page.getAttribute('#chart', 'data-axis')) >= total, 'the axis holds the whole trace');
 });
 
 // The skin's own keypad: no system keyboard appears. `keys` is typed one key at a time ('<' is backspace).
@@ -129,6 +135,34 @@ const pad = async (page, keys, save = true) => {
   for (const k of keys) await page.click(`#pad [data-key="${k === '<' ? 'back' : k}"]`);
   if (save) await page.click('#pad-save');
 };
+await scenario('shows no total time before a shot', {}, async ({ page }) => {
+  await expectText(page, '#phases .tot small', '총');
+  await expectText(page, '#phases .tot b', '');
+});
+
+await scenario('flow calibration is read and changed from the settings menu', {}, async ({ page, mock }) => {
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="flowcal"]', /유량 보정: ×1\.00/);
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#pad-value', '1.00');
+  await pad(page, '1.08');
+  await expectText(page, '#sheet [data-act="flowcal"]', /유량 보정: ×1\.08/);
+  assert.equal(mock.state.calibration.flowMultiplier, 1.08);
+  await page.click('#sheet [data-act="flowcal"]');
+  await pad(page, '3');
+  await expectText(page, '#pad-note', /0\.13–2\.00/);
+});
+
+await scenario('the water tank reading is calibrated from the settings menu', {}, async ({ page, mock }) => {
+  await expectText(page, '#water b', '67%');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="tank"]');
+  await pad(page, '90');
+  await expectText(page, '#water b', '90%');
+  await expectText(page, '#sheet [data-act="tank"]', /물탱크 보정: 지금 90%/);
+  await until(() => mock.state.store['de1-glass/tank']?.fullMm === 50.2, 'the calibration is stored');
+});
+
 const hold = async (page, sel) => {
   const box = await page.locator(sel).first().boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

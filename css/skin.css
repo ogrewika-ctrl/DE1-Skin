@@ -105,6 +105,9 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .ph small { color: inherit; font-size: calc(var(--u) * 1.1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph b { font-size: calc(var(--u) * 1.3); white-space: nowrap; }
 .ph.done { color: var(--fg); }
+.tot { flex: 0 0 auto; display: flex; align-items: baseline; gap: calc(var(--u) * .6); padding: calc(var(--u) * .6) calc(var(--u) * 1.2); color: var(--fg); }
+.tot small { color: var(--dim); font-size: calc(var(--u) * 1.1); }
+.tot b { font-size: calc(var(--u) * 1.5); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: calc(var(--u) * 4.6); text-align: right; }
 .ph.now { color: var(--fg); background: var(--glass-fill-strong); border-color: rgba(255, 255, 255, .75); }
 
 /* The chart sits on a plain translucent fill: blurring behind a canvas that redraws is costly. */
