@@ -3,6 +3,7 @@ import { createStore } from './store.js';
 import { mountUi } from './ui.js';
 import { createSheets } from './sheets.js';
 import { createProfileEditor } from './profile-editor.js';
+import { createNumpad } from './numpad.js';
 
 const SKIN_NAME = 'DE1 Glass';
 const params = new URLSearchParams(location.search);
@@ -36,11 +37,12 @@ try {
   if (BACKGROUNDS.some(([id]) => id === saved)) root.dataset.bg = saved;
 } catch { /* keep the default */ }
 
-const editor = createProfileEditor(root.querySelector('#editor'), store);
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, onEditProfile: editor.open });
+const pad = createNumpad(root.querySelector('#pad'));
+const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, onEditProfile: editor.open, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
-  onVisualizer: sheets.visualizerMenu,
+  onVisualizer: sheets.visualizerForm,
   onEditValue: sheets.valueForm,
   onFlushSettings: sheets.flushForm,
   onPower: sheets.powerMenu,

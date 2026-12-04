@@ -79,7 +79,7 @@ const STATE_TEXT = {
   heating: ['예열 중', 'busy'],
   preheating: ['예열 중', 'busy'],
   hotWater: ['온수 나오는 중', 'busy'],
-  flush: ['플러시 중', 'busy'],
+  flush: ['물흘리기 중', 'busy'],
   steam: ['스팀 중', 'busy'],
   steamRinse: ['스팀 완드 세척 중', 'busy'],
   cleaning: ['세척 중', 'busy'],

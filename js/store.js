@@ -21,7 +21,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     water: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
-    visualizerAuto: null, steamOn: false, settingsUi: false, simulated: null,
+    visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, simulated: null,
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
     notice: null,
@@ -311,6 +311,28 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     return sendWorkflow({ rinseData: { targetTemperature: current.targetTemperature ?? 90, duration: d, flow: Math.round(f * 10) / 10 } });
   }
 
+  function adoptVisualizer(viz) {
+    state.visualizerAuto = viz && typeof viz.AutoUpload === 'boolean' ? viz.AutoUpload : null;
+    state.visualizer = viz && typeof viz === 'object'
+      ? { auto: viz.AutoUpload !== false, username: typeof viz.Username === 'string' ? viz.Username : '', passwordSet: viz.Password?.isSet === true }
+      : null;
+  }
+
+  // The password is sent only when a new one was typed; leaving it out keeps the stored one.
+  async function saveVisualizer({ auto, username, password }) {
+    const patch = { AutoUpload: auto === true, Username: String(username ?? '').trim() };
+    if (password) patch.Password = password;
+    try {
+      adoptVisualizer(await api.post('/plugins/visualizer.reaplugin/settings', patch));
+      emit();
+      return { ok: true };
+    } catch (e) {
+      return { error: e.status === 401 || e.status === 403
+        ? 'Decaid가 스킨의 설정 변경을 막고 있습니다. 대시보드의 Plugins에서 바꿔 주세요.'
+        : '저장하지 못했습니다. 대시보드의 Plugins에서 바꿔 주세요.' };
+    }
+  }
+
   async function toggleSteam() {
     if (!state.workflow) return;
     await flushPending();
@@ -485,7 +507,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     // The settings screen is a separate plugin and is not always installed.
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
     state.simulated = Array.isArray(settings?.simulatedDevices) ? settings.simulatedDevices.includes('machine') : null;
-    state.visualizerAuto = viz && typeof viz.AutoUpload === 'boolean' ? viz.AutoUpload : null;
+    adoptVisualizer(viz);
     state.ghc = typeof info?.GHC === 'boolean' ? info.GHC : null;
     adopt(workflow);
     state.ready = true;
@@ -517,7 +539,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, flush, setFlush, toggleSleep, toggleSteam, toggleSimulation,
+    start, stop, flush, setFlush, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

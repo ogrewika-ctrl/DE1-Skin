@@ -81,7 +81,7 @@ test('machineStatus describes each state and gates start', () => {
   assert.equal(st({ state: 'needsWater' }).tone, 'warn');
   assert.equal(st({ state: 'espresso', substate: 'pouring', shotSeconds: 21.4 }).text, '추출 중 · 21초');
   assert.equal(st({ state: 'espresso', substate: 'preinfusion', shotSeconds: 3 }).text, '프리인퓨전 · 3초');
-  assert.equal(st({ state: 'flush' }).text, '플러시 중');
+  assert.equal(st({ state: 'flush' }).text, '물흘리기 중');
   assert.equal(st({ state: 'error' }).tone, 'warn');
   const off = L.machineStatus({ connected: false, state: 'idle', substate: 'idle', shotSeconds: 0 });
   assert.deepEqual(off, { text: '연결 끊김', tone: 'off', canStart: false, canFlush: false, sleeping: false });

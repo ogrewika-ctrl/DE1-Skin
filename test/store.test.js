@@ -456,3 +456,20 @@ test('a machine without group-head buttons starts from the screen', async (t) =>
   assert.equal(store.state.ghc, false);
   await until(() => store.status().canStart === true);
 });
+
+test('Visualizer settings are read, and saved without sending an empty password', async (t) => {
+  const { store, mock } = await setup(t);
+  assert.deepEqual(store.state.visualizer, { auto: true, username: 'me@example.com', passwordSet: true });
+  assert.deepEqual(await store.saveVisualizer({ auto: false, username: 'you@example.com', password: '' }), { ok: true });
+  assert.deepEqual(mock.state.visualizer, { AutoUpload: false, Username: 'you@example.com', Password: 'secret' });
+  assert.equal(store.state.visualizerAuto, false);
+  assert.deepEqual(await store.saveVisualizer({ auto: true, username: 'you@example.com', password: 'new' }), { ok: true });
+  assert.equal(mock.state.visualizer.Password, 'new');
+});
+
+test('saving Visualizer settings reports when Decaid asks for authorisation', async (t) => {
+  const { store, mock } = await setup(t, { protect: true });
+  const res = await store.saveVisualizer({ auto: false, username: 'x', password: '' });
+  assert.match(res.error, /Plugins/);
+  assert.equal(mock.state.visualizer.AutoUpload, true);
+});

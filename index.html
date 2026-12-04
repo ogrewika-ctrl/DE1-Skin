@@ -38,7 +38,7 @@
       <div id="phases" class="phases" aria-label="추출 단계"></div>
       <div class="chart"><canvas id="chart"></canvas></div>
       <div class="acts">
-        <button id="flush" class="flush glass" type="button"><b>플러시</b><small></small></button>
+        <button id="flush" class="flush glass" type="button"><b>물흘리기</b><small></small></button>
         <button id="go" class="go" type="button" disabled>추출 시작</button>
       </div>
     </section>
@@ -74,14 +74,8 @@
       <button id="ed-cancel" type="button" class="btn glass">취소</button>
       <button id="ed-ok" type="button" class="btn primary">저장</button>
     </footer>
-    <div id="ed-type" class="ed-type" hidden>
-      <div class="panel" role="dialog" aria-modal="true">
-        <h2 id="ed-type-label"></h2>
-        <input id="ed-input" type="text" inputmode="decimal" autocomplete="off">
-        <div class="row"><button id="ed-type-cancel" type="button" class="btn">취소</button><button id="ed-type-ok" type="button" class="btn primary">확인</button></div>
-      </div>
-    </div>
   </div>
+  <div id="pad" class="pad" hidden></div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

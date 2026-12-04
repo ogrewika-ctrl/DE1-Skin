@@ -25,7 +25,7 @@ async function scenario(name, opts, fn) {
   // A missing key in the key-value store answers 404 by design; everything else must load.
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('response', (r) => {
-    const expected = (r.status() === 404 && /\/store\//.test(r.url())) || (r.status() === 500 && opts.allowFailure);
+    const expected = (r.status() === 404 && /\/store\//.test(r.url())) || (r.status() === 500 && opts.allowFailure) || (r.status() === 401 && opts.protect);
     if (r.status() >= 400 && !expected) errors.push(`${r.status()} ${r.url()}`);
   });
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -120,6 +120,12 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   assert.equal(await page.locator('#phases .ph.now').count(), 0);
 });
 
+// The skin's own keypad: no system keyboard appears. `keys` is typed one key at a time ('<' is backspace).
+const pad = async (page, keys, save = true) => {
+  await page.waitForSelector('#pad:not([hidden])');
+  for (const k of keys) await page.click(`#pad [data-key="${k === '<' ? 'back' : k}"]`);
+  if (save) await page.click('#pad-save');
+};
 const hold = async (page, sel) => {
   const box = await page.locator(sel).first().boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -131,29 +137,33 @@ const hold = async (page, sel) => {
 await scenario('flushes', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   await page.click('#flush');
-  await expectText(page, '#flush b', '플러시 정지');
+  await expectText(page, '#flush b', '물흘리기 정지');
   assert.equal(mock.state.machine.state, 'flush');
   await page.click('#flush');
-  await expectText(page, '#flush b', '플러시');
+  await expectText(page, '#flush b', '물흘리기');
 });
 
 await scenario('flush time and flow are shown and can be changed', {}, async ({ page, mock }) => {
   await expectText(page, '#flush small', '10초 · 6.0 mL/s');
   await hold(page, '#flush');
-  await expectText(page, '#sheet h2', '플러시 설정');
+  await expectText(page, '#sheet h2', '물흘리기 설정');
   assert.equal(mock.state.machine.state, 'idle', 'holding does not start a flush');
-  await page.fill('#flush-seconds', '99');
-  await page.click('#flush-save');
-  await expectText(page, '#flush-note', /1–60/);
-  await page.fill('#flush-seconds', '5');
-  await page.fill('#flush-flow', '4,5');
-  await page.click('#flush-save');
+  await page.click('#flush-seconds');
+  await expectText(page, '#pad-value', '10');
+  await pad(page, '99');
+  await expectText(page, '#pad-note', /1–60/);
+  await pad(page, '<<5');
+  await expectText(page, '#flush-seconds b', '5초');
+  await page.click('#flush-flow');
+  await pad(page, '4.5');
+  await expectText(page, '#flush-flow b', '4.5 mL/s');
+  await page.click('#sheet [data-act="cancel"]');
   await expectText(page, '#flush small', '5초 · 4.5 mL/s');
   assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
   // also reachable from the settings menu
   await page.click('#settings');
   await page.click('#sheet [data-act="flush"]');
-  assert.equal(await page.inputValue('#flush-seconds'), '5');
+  await expectText(page, '#flush-seconds b', '5초');
   await noOverflow(page);
 });
 
@@ -161,9 +171,9 @@ await scenario('with group-head buttons the screen points to them', { ghc: true 
   await expectText(page, '#status b', '준비됨');
   await expectText(page, '#go', '그룹헤드 버튼으로 시작');
   assert.equal(await page.isDisabled('#go'), true);
-  await expectText(page, '#flush b', '플러시 설정');
+  await expectText(page, '#flush b', '물흘리기 설정');
   await page.click('#flush');
-  await expectText(page, '#sheet h2', '플러시 설정');
+  await expectText(page, '#sheet h2', '물흘리기 설정');
   await expectText(page, '#flush-ghc', /그룹헤드/);
   assert.equal(mock.state.machine.state, 'idle');
   await page.click('#sheet [data-act="cancel"]');
@@ -258,7 +268,8 @@ await scenario('adds a grinder with its own step', {}, async ({ page, mock }) =>
   await page.click('#grinder');
   await page.click('#sheet [data-act="add-grinder"]');
   await page.fill('#grinder-model', 'Niche Zero');
-  await page.fill('#grinder-step', '1');
+  await page.click('#grinder-step');
+  await pad(page, '1');
   await page.click('#grinder-save');
   await expectText(page, '#grinder b', 'Niche Zero');
   await page.click('#grind .plus');
@@ -270,8 +281,9 @@ await scenario('edits a grinder to fix the step of +/-', {}, async ({ page, mock
   await page.click('#grinder');
   await page.click('#sheet [data-edit="grinder-1"]');
   assert.equal(await page.inputValue('#grinder-model'), 'OZIK BOLD MK2');
-  assert.equal(await page.inputValue('#grinder-step'), '0.1');
-  await page.fill('#grinder-step', '0,5');
+  await expectText(page, '#grinder-step b', '0.1');
+  await page.click('#grinder-step');
+  await pad(page, '0.5');
   await page.click('#grinder-save');
   await expectText(page, '#grinder b', 'OZIK BOLD MK2');
   const before = Number(await text(page, '#grind .value'));
@@ -344,34 +356,50 @@ await scenario('settings offers its screen when the plugin is loaded', { setting
   assert.equal(await page.locator('#sheet [data-act="settings"]').count(), 1);
 });
 
-await scenario('the Visualizer chip explains where to set it up', {}, async ({ page }) => {
-  const url = page.url();
+await scenario('the Visualizer chip opens its own settings', {}, async ({ page, mock }) => {
+  await expectText(page, '#viz b', '자동 업로드');
   await page.click('#viz');
-  await expectText(page, '#sheet', /Plugins/);
-  assert.equal(page.url(), url);
+  await expectText(page, '#sheet h2', 'Visualizer');
+  assert.equal(await page.inputValue('#viz-user'), 'me@example.com');
+  assert.equal(await page.getAttribute('#viz-pass', 'placeholder'), '저장되어 있음 (바꿀 때만 입력)');
+  await page.click('#viz-auto');
+  await page.fill('#viz-user', 'you@example.com');
+  await page.click('#viz-save');
+  await expectText(page, '#viz b', '업로드 꺼짐');
+  assert.deepEqual(mock.state.visualizer, { AutoUpload: false, Username: 'you@example.com', Password: 'secret' });
+});
+
+await scenario('Visualizer settings explain a refusal', { protect: true, allowFailure: true }, async ({ page, mock }) => {
+  await page.click('#viz');
+  await page.click('#viz-auto');
+  await page.click('#viz-save');
+  await expectText(page, '#viz-note', /Plugins/);
+  assert.equal(mock.state.visualizer.AutoUpload, true);
 });
 
 await scenario('typing a value after tapping the number', {}, async ({ page, mock }) => {
   await page.click('#dose .mid');
-  assert.equal(await page.inputValue('#value-input'), '18.0');
-  await page.fill('#value-input', '17.3');
-  await page.click('#value-save');
+  await expectText(page, '#pad-value', '18.0');
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'BODY', 'nothing is focused, so no system keyboard');
+  await pad(page, '17.3');
   await expectText(page, '#dose .value', /^17\.3/);
   await until(() => mock.state.workflow.context.targetDoseWeight === 17.3, 'dose reached the mock');
   await page.click('#temp .mid');
-  await page.fill('#value-input', '94');
-  await page.click('#value-save');
+  await page.click('#pad [data-key="+"]');
+  await expectText(page, '#pad-value', '93.5');
+  await page.screenshot({ path: path.join(out, 'pad.png') });
+  await pad(page, '94');
   await expectText(page, '#temp .value', /^94\.0/);
   await page.click('#grind .mid');
-  await page.fill('#value-input', '2.25');
-  await page.click('#value-save');
+  await pad(page, '2.25');
   await expectText(page, '#grind .value', '2.25');
   await page.click('#yield .mid');
-  await page.fill('#value-input', 'abc');
-  await page.click('#value-save');
-  assert.equal(await page.locator('#sheet').isVisible(), true);
-  await expectText(page, '#sheet', /숫자/);
-  await page.click('#sheet [data-act="cancel"]');
+  await pad(page, '<<<<');
+  assert.equal(await page.locator('#pad').isVisible(), true);
+  await expectText(page, '#pad-note', /숫자/);
+  await noOverflow(page);
+  await page.click('#pad-cancel');
+  assert.equal(await page.locator('#pad').isHidden(), true);
   await expectText(page, '#yield .value', /^36\.0/);
 });
 
@@ -408,16 +436,16 @@ await scenario('a grinder step can be a decimal, typed with a dot or a comma', {
   await page.click('#grinder');
   await page.click('#sheet [data-act="add-grinder"]');
   await page.fill('#grinder-model', 'EK43');
-  await page.fill('#grinder-step', 'abc');
-  await page.click('#grinder-save');
-  assert.equal(await page.locator('#sheet').isVisible(), true);
-  await page.fill('#grinder-step', '0,25');
+  await page.click('#grinder-step');
+  await pad(page, '0');
+  await expectText(page, '#pad-note', /0보다 큰/);
+  await pad(page, '.25');
+  await expectText(page, '#grinder-step b', '0.25');
   await page.click('#grinder-save');
   await expectText(page, '#grinder b', 'EK43');
   assert.equal(mock.state.grinders.at(-1).settingSmallStep, 0.25);
   await page.click('#grind .mid');
-  await page.fill('#value-input', '7.5');
-  await page.click('#value-save');
+  await pad(page, '7.5');
   await page.click('#grind .plus');
   await expectText(page, '#grind .value', '7.75');
 });
@@ -460,12 +488,7 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   await press1(page, knob(page, 'goal').locator('.k-plus'));
   await expectText(page, knob(page, 'goal').locator('.k-value'), '9.1 bar');
   await knob(page, 'goal').locator('.k-value').click();
-  await page.fill('#ed-input', '7,5');
-  await page.keyboard.press('Enter');
-  await expectText(page, knob(page, 'goal').locator('.k-value'), '7.5 bar');
-  await knob(page, 'goal').locator('.k-value').click();
-  await page.fill('#ed-input', 'abc');
-  await page.keyboard.press('Enter');
+  await pad(page, '7.5');
   await expectText(page, knob(page, 'goal').locator('.k-value'), '7.5 bar');
   await knob(page, 'transition').locator('.k-value').click();
   await expectText(page, knob(page, 'transition').locator('.k-value'), '부드럽게');

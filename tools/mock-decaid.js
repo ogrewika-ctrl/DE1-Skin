@@ -53,7 +53,7 @@ function seedState(seed) {
     machine: { connected: true, state: 'idle', substate: 'idle', t: 0, frame: 0, pressure: 0, flow: 0 },
     scale: { connected: true, weight: 0 },
     water: { currentLevel: 45.2, refillLevel: 10 },
-    visualizer: { AutoUpload: true },
+    visualizer: { AutoUpload: true, Username: 'me@example.com', Password: 'secret' },
   };
 }
 
@@ -67,7 +67,7 @@ const merge = (base, patch) => {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false } = {}) {
+export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false } = {}) {
   const state = seedState(seed);
   state.settings = { simulatedDevices: [] };
   state.scans = 0;
@@ -195,7 +195,14 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/machine/info' && method === 'GET') return state.machine.connected ? [200, { version: '1.5.0', model: 'DE1+', GHC: ghc, extra: {} }] : [503, { error: 'machine not connected' }];
     if (p === '/machine/waterLevels' && method === 'GET') return [200, state.water];
     if (p === '/devices' && method === 'GET') return [200, devices().devices];
-    if (p === '/plugins/visualizer.reaplugin/settings' && method === 'GET') return [200, state.visualizer];
+    // Secure fields are never sent back: only whether they are set.
+    const redacted = () => ({ ...state.visualizer, Password: { isSet: Boolean(state.visualizer.Password) } });
+    if (p === '/plugins/visualizer.reaplugin/settings' && method === 'GET') return [200, redacted()];
+    if (p === '/plugins/visualizer.reaplugin/settings' && method === 'POST') {
+      if (protect) return [401, { error: 'Missing bearer token' }]; // "Require authorization for extension management" is on
+      for (const [k, v] of Object.entries(body ?? {})) { if (v === null) delete state.visualizer[k]; else state.visualizer[k] = v; }
+      return [200, redacted()];
+    }
     if (p === '/plugins' && method === 'GET') return [200, state.plugins];
     if (p === '/settings' && method === 'GET') return [200, state.settings];
     if (p === '/settings' && method === 'POST') { Object.assign(state.settings, body); return [200, state.settings]; }

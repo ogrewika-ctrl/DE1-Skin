@@ -35,11 +35,10 @@ const ICON = {
 
 const EXIT_LABEL = { pressure_over: '압력이<br>이상', pressure_under: '압력이<br>이하', flow_over: '유량이<br>이상', flow_under: '유량이<br>이하' };
 
-export function createProfileEditor(root, store) {
+export function createProfileEditor(root, store, pad) {
   let draft = null;     // the profile being edited (a private copy)
   let at = 0;           // selected step
   let tab = 'steps';
-  let typing = null;    // { apply(text) } while the number box is open
   let repeatDelay = null;
   let repeatEvery = null;
 
@@ -113,23 +112,9 @@ export function createProfileEditor(root, store) {
 
   const stopRepeat = () => { clearTimeout(repeatDelay); clearInterval(repeatEvery); repeatDelay = repeatEvery = null; };
 
-  // The small box for typing a number, opened by tapping a value.
+  // Tapping a value opens the keypad.
   function openInput(label, current, apply) {
-    typing = { apply };
-    $('#ed-type-label').textContent = label;
-    $('#ed-type').hidden = false;
-    const input = $('#ed-input');
-    input.value = current;
-    input.focus();
-    input.select();
-  }
-  function closeInput(commit) {
-    if (!typing) return;
-    const { apply } = typing;
-    typing = null;
-    $('#ed-type').hidden = true;
-    if (commit) apply($('#ed-input').value);
-    render();
+    pad.open({ title: label, value: current, onSave: (v) => { if (!draft || !apply(v)) return '숫자를 입력해 주세요.'; render(); return true; } });
   }
 
   function onValueTap(name, label) {
@@ -167,14 +152,8 @@ export function createProfileEditor(root, store) {
     if (t.closest('#ed-del')) { at = E.removeStep(draft, at); return render(); }
     if (t.closest('#ed-tab-steps')) { tab = 'steps'; return render(); }
     if (t.closest('#ed-tab-limits')) { tab = 'limits'; return render(); }
-    if (t.closest('#ed-type-ok')) return closeInput(true);
-    if (t.closest('#ed-type-cancel') || t === $('#ed-type')) return closeInput(false);
     if (t.closest('#ed-cancel')) return close();
     if (t.closest('#ed-ok')) return save();
-  });
-  $('#ed-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') closeInput(true);
-    if (e.key === 'Escape') closeInput(false);
   });
   $('#ed-step-name').addEventListener('input', (e) => { step().name = e.target.value; render(); });
   globalThis.addEventListener?.('resize', () => { if (draft) render(); });
@@ -192,7 +171,7 @@ export function createProfileEditor(root, store) {
   function close() {
     stopRepeat();
     draft = null;
-    typing = null;
+    pad.close();
     root.hidden = true;
   }
 
@@ -212,7 +191,6 @@ export function createProfileEditor(root, store) {
     }
     $('#ed-title').value = title;
     $('#ed-error').textContent = '';
-    $('#ed-type').hidden = true;
     root.hidden = false;
     render();
   }
