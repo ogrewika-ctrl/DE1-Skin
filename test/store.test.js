@@ -535,3 +535,14 @@ test('beans entered in DYE2 are read with their details', async (t) => {
   const b = store.state.beans.find((x) => x.id === 'bean-2');
   assert.deepEqual({ roast: b.roast, roastDate: b.roastDate, country: b.country, processing: b.processing }, { roast: 'Medium Dark', roastDate: '2026-11-02', country: 'Brazil', processing: 'natural' });
 });
+
+test('the tablet charging rule is read and can be stepped through', async (t) => {
+  const { store, mock } = await setup(t);
+  assert.equal(store.state.charging, 'balanced');
+  await store.nextCharging();
+  assert.equal(store.state.charging, 'longevity');
+  assert.equal(mock.state.settings.chargingMode, 'longevity');
+  await store.nextCharging();
+  await store.nextCharging();
+  assert.equal(mock.state.settings.chargingMode, 'disabled', 'disabled means the machine always charges the tablet');
+});

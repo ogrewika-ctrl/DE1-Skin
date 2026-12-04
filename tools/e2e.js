@@ -284,6 +284,14 @@ await scenario('the DYE button says so when DYE2 is not installed', { dyePlugin:
   assert.match(page.url(), /apiPort=/, 'stays on the skin');
 });
 
+await scenario('the settings menu shows and changes how the machine charges the tablet', {}, async ({ page, mock }) => {
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="charging"]', /태블릿 충전: 40–80% 사이로 유지/);
+  await page.click('#sheet [data-act="charging"]');
+  await expectText(page, '#sheet [data-act="charging"]', /태블릿 충전: 45–55% 사이로 유지/);
+  await until(() => mock.state.settings.chargingMode === 'longevity', 'the rule reached the mock');
+});
+
 await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   mock.control.setMachineConnected(false);

@@ -160,3 +160,12 @@ test('dyeUrl points at the DYE2 dashboard and hands it the way back', () => {
   // Inside Decaid the skin's own port can change; port 3000 always leads back to the active skin.
   assert.equal(at('http://10.0.0.5:24801/', true).searchParams.get('return'), 'http://10.0.0.5:3000/');
 });
+
+test('chargingText names each tablet charging rule', () => {
+  assert.equal(L.chargingText('disabled'), '항상 충전');
+  assert.equal(L.chargingText('balanced'), '40–80% 사이로 유지');
+  assert.equal(L.chargingText('longevity'), '45–55% 사이로 유지');
+  assert.equal(L.chargingText('highAvailability'), '80–95% 사이로 유지');
+  assert.equal(L.nextCharging('highAvailability'), 'disabled');
+  assert.equal(L.nextCharging('something new'), 'disabled');
+});

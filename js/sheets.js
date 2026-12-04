@@ -1,5 +1,5 @@
 // Pickers, menus and registration dialogs shown over the main screen.
-import { ROAST_LEVELS, profileTemperature, TOOLS, toolText, isSteamOn } from './logic.js';
+import { ROAST_LEVELS, profileTemperature, TOOLS, toolText, isSteamOn, chargingText } from './logic.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -140,6 +140,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       store.state.settingsUi ? item('설정 화면 열기', 'data-act="settings"') : ''}${
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
       item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 DE1 Glass)', 'data-act="streamline"')}${
+      store.state.charging === null ? '' : item(`태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`, 'data-act="charging"')}${
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
       store.state.simulated === null ? '' : item(store.state.simulated ? '가상 머신·저울 끄기' : '가상 머신·저울 켜기 (머신 없이 시험)', 'data-act="simulate"')}${
@@ -150,6 +151,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       if (act === 'settings') onSettings();
       if (act === 'glass') { glass.next(); e.target.closest('.item').textContent = `유리 느낌: ${glass.name()} (눌러서 바꾸기)`; return; }
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
+      if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }
       if (act === 'visualizer') return visualizerForm();
       if (act === 'scale') { close(); store.connectScale(); return; }
       if (act === 'simulate') { close(); store.toggleSimulation(); return; }

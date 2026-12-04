@@ -69,7 +69,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 
 export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true, dyePlugin = true } = {}) {
   const state = seedState(seed);
-  state.settings = { simulatedDevices: [] };
+  state.settings = { simulatedDevices: [], chargingMode: 'balanced' };
   state.scans = 0;
   state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : []), ...(dyePlugin ? [{ id: 'dye2.reaplugin', loaded: true }] : [])];
   const fail = [];

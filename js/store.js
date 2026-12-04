@@ -1,7 +1,7 @@
 // Application state and actions. No DOM. Talks to Decaid through the api object.
 import { problem as profileProblem } from './profile-edit.js';
 import {
-  round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel,
+  round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
   steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue,
 } from './logic.js';
 
@@ -21,7 +21,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     water: null,
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
-    visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, simulated: null,
+    visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, charging: null, simulated: null,
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
     notice: null,
@@ -394,6 +394,14 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     return scaleSearch;
   }
 
+  async function nextCharging() {
+    if (state.charging === null) return;
+    const mode = chargingAfter(state.charging);
+    try { await api.post('/settings', { chargingMode: mode }); state.charging = mode; }
+    catch { notify('충전 설정을 바꾸지 못했습니다.'); }
+    emit();
+  }
+
   const say = (text) => { notify(text); emit(); };
 
   // Beans live in Decaid's own list, the one DYE2 edits too, so an entry made on either side shows on the other.
@@ -545,6 +553,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     steamMemory = steamStored.value?.remembered ?? null;
     // The settings screen is a separate plugin and is not always installed.
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
+    state.charging = typeof settings?.chargingMode === 'string' ? settings.chargingMode : null;
     state.dyeUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'dye2.reaplugin' && p.loaded);
     state.simulated = Array.isArray(settings?.simulatedDevices) ? settings.simulatedDevices.includes('machine') : null;
     adoptVisualizer(viz);
@@ -579,7 +588,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say, nextCharging,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

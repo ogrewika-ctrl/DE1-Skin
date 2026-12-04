@@ -204,3 +204,8 @@ export function dyeUrl({ host, port, href, decaidServed }) {
   }
   return `http://${host}:${port}/api/v1/plugins/dye2.reaplugin/dashboard?return=${encodeURIComponent(back)}`;
 }
+
+// ---- how the machine's USB port charges the tablet (Decaid switches the port by battery level) ----
+const CHARGING = [['disabled', '항상 충전'], ['balanced', '40–80% 사이로 유지'], ['longevity', '45–55% 사이로 유지'], ['highAvailability', '80–95% 사이로 유지']];
+export const chargingText = (mode) => CHARGING.find(([id]) => id === mode)?.[1] ?? String(mode ?? '확인 안 됨');
+export const nextCharging = (mode) => CHARGING[(CHARGING.findIndex(([id]) => id === mode) + 1) % CHARGING.length][0];
