@@ -145,10 +145,10 @@ test('sleep toggles between sleeping and idle', async (t) => {
 test('flush toggles the flush state', async (t) => {
   const { store, mock } = await setup(t);
   await until(() => store.state.connected && store.state.machine.state === 'idle');
-  await store.flush();
+  await store.runTool('flush');
   assert.equal(mock.state.machine.state, 'flush');
   await until(() => store.state.machine.state === 'flush');
-  await store.flush();
+  await store.runTool('flush');
   assert.equal(mock.state.machine.state, 'idle');
 });
 
@@ -425,15 +425,49 @@ test('editGrinder changes the name and the step of +/-', async (t) => {
   assert.equal(mock.state.workflow.context.grinderModel, 'Niche Zero');
 });
 
-test('setFlush saves the flush time and flow, and refuses values outside Decaid\'s ranges', async (t) => {
+test('setTool saves one value of flush, hot water or steam, and refuses values outside the ranges', async (t) => {
   const { store, mock } = await setup(t);
-  assert.equal(await store.setFlush({ duration: '5', flow: '4,5' }), true);
+  assert.equal(await store.setTool('flush', 'duration', '5'), true);
+  assert.equal(await store.setTool('flush', 'flow', '4,5'), true);
   assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
-  assert.equal(store.state.workflow.rinseData.duration, 5);
-  for (const bad of [{ duration: '61', flow: '4' }, { duration: '0', flow: '4' }, { duration: '5', flow: '9' }, { duration: '5', flow: '0.5' }, { duration: 'x', flow: '4' }, { duration: '5.5', flow: '4' }]) {
-    assert.equal(await store.setFlush(bad), false, JSON.stringify(bad));
+  assert.equal(await store.setTool('water', 'volume', '120'), true);
+  assert.equal(await store.setTool('water', 'targetTemperature', '85'), true);
+  assert.deepEqual(mock.state.workflow.hotWaterData, { targetTemperature: 85, duration: 30, volume: 120, flow: 10 });
+  assert.equal(await store.setTool('steam', 'flow', '1.2'), true);
+  assert.equal(await store.setTool('steam', 'targetTemperature', '160'), true);
+  assert.deepEqual(mock.state.workflow.steamSettings, { targetTemperature: 160, duration: 50, flow: 1.2 });
+  for (const [kind, field, bad] of [['flush', 'duration', '61'], ['flush', 'duration', '0'], ['flush', 'duration', '5.5'], ['flush', 'flow', '9'], ['flush', 'flow', 'x'],
+    ['water', 'volume', '300'], ['water', 'targetTemperature', '120'], ['steam', 'targetTemperature', '100'], ['steam', 'flow', '3'], ['nope', 'flow', '1'], ['flush', 'nope', '1']]) {
+    assert.equal(await store.setTool(kind, field, bad), false, `${kind}.${field}=${bad}`);
   }
   assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
+});
+
+test('runTool starts flush, hot water or steam from idle and stops it when it is running', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.status().canFlush);
+  for (const [kind, state] of [['flush', 'flush'], ['water', 'hotWater'], ['steam', 'steam']]) {
+    await store.runTool(kind);
+    assert.equal(mock.state.machine.state, state);
+    await until(() => store.state.machine.state === state);
+    await store.runTool(kind);
+    assert.equal(mock.state.machine.state, 'idle');
+    await until(() => store.status().canFlush);
+  }
+});
+
+test('choosing another profile clears the last shot so its preview can be shown', async (t) => {
+  const { store } = await setup(t, { speed: 20 });
+  await until(() => store.status().canStart);
+  await store.start();
+  await until(() => store.state.shot.series.length > 5);
+  await new Promise((r) => setTimeout(r, 800));
+  await store.stop();
+  await until(() => store.state.machine.state === 'idle');
+  assert.ok(store.state.shot.series.length > 0, 'the shot stays on screen after it ends');
+  await store.selectProfile(store.state.profiles.find((p) => p.id !== store.state.profileId).id);
+  assert.equal(store.state.shot.series.length, 0);
+  assert.equal(store.state.shot.phases.length, 0);
 });
 
 test('a machine with group-head buttons: start and flush are left to the buttons, stop still works', async (t) => {
@@ -443,11 +477,11 @@ test('a machine with group-head buttons: start and flush are left to the buttons
   assert.equal(store.status().canStart, false);
   assert.equal(store.status().canFlush, false);
   await store.start();
-  await store.flush();
+  await store.runTool('flush');
   assert.equal(mock.state.machine.state, 'idle');
   mock.control.setMachineState('flush'); // the button on the group head
   await until(() => store.state.machine.state === 'flush');
-  await store.flush();
+  await store.runTool('flush');
   await until(() => mock.state.machine.state === 'idle');
 });
 

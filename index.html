@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="css/skin.css">
 </head>
 <body>
-<div id="app" data-ready="false" data-bg="dawn">
+<div id="app" data-ready="false" data-bg="dawn" data-glass="soft">
   <header class="top">
     <div id="beans" class="beans" aria-label="원두"></div>
     <button id="status" class="status" type="button"><b>연결하는 중</b><span></span></button>
@@ -38,7 +38,9 @@
       <div id="phases" class="phases" aria-label="추출 단계"></div>
       <div class="chart"><canvas id="chart"></canvas></div>
       <div class="acts">
-        <button id="flush" class="flush glass" type="button"><b>물흘리기</b><small></small></button>
+        <button id="tool-flush" class="tool glass" type="button" data-tool="flush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/></svg><span><b>물흘리기</b><small></small></span></button>
+        <button id="tool-water" class="tool glass" type="button" data-tool="water"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.500 12h-11z"/><path d="M6 13c2-1.400 4 1.400 6 0s4-1.400 6 0"/><path d="M12 2v3"/></svg><span><b>물공급</b><small></small></span></button>
+        <button id="tool-steam" class="tool glass" type="button" data-tool="steam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4c-2 2.500 2 4 0 6.500M12 4c-2 2.500 2 4 0 6.500M17 4c-2 2.500 2 4 0 6.500"/><path d="M4 15h16M6 19h12"/></svg><span><b>스팀</b><small></small></span></button>
         <button id="go" class="go" type="button" disabled>추출 시작</button>
       </div>
     </section>

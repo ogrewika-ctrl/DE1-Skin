@@ -62,7 +62,7 @@ test('steam off sends 0 and remembers; on restores, defaults to 148, clamps', ()
   assert.equal(off.remembered, 150);
   assert.deepEqual(L.steamOn(off.next, 150), { targetTemperature: 150, duration: 50, flow: 0.8 });
   assert.equal(L.steamOn(off.next, null).targetTemperature, 148);
-  assert.equal(L.steamOn(off.next, 170).targetTemperature, 160);
+  assert.equal(L.steamOn(off.next, 190).targetTemperature, 170);
   assert.equal(L.steamOn(off.next, 100).targetTemperature, 135);
   assert.equal(L.isSteamOn(s), true);
   assert.equal(L.isSteamOn(off.next), false);
@@ -120,4 +120,21 @@ test('machineStatus: a waking DE1 (idle + preparingForShot) is warming up, not r
   const s = machineStatus({ connected: true, state: 'idle', substate: 'preparingForShot' });
   assert.equal(s.text, '예열 중');
   assert.equal(s.canStart, false);
+});
+
+test('toolSummary describes flush, hot water and steam in one line', () => {
+  assert.equal(L.toolSummary('flush', { duration: 10, flow: 6 }), '10초 · 6.0 mL/s');
+  assert.equal(L.toolSummary('water', { targetTemperature: 75, volume: 50, duration: 30, flow: 10 }), '75°C · 50 mL');
+  assert.equal(L.toolSummary('steam', { targetTemperature: 150, duration: 50, flow: 0.8 }), '150°C · 50초');
+  assert.equal(L.toolSummary('steam', { targetTemperature: 0, duration: 50, flow: 0.8 }), '히터 꺼짐');
+  assert.equal(L.toolSummary('flush', null), '');
+});
+
+test('toolValue accepts a typed value inside the range of its field', () => {
+  assert.equal(L.toolValue('flush', 'flow', '4,5'), 4.5);
+  assert.equal(L.toolValue('flush', 'duration', '5.5'), null, 'whole seconds only');
+  assert.equal(L.toolValue('steam', 'flow', '0.4'), 0.4);
+  assert.equal(L.toolValue('steam', 'flow', '0.3'), null);
+  assert.equal(L.toolValue('water', 'volume', '250'), 250);
+  assert.equal(L.toolValue('water', 'volume', ''), null);
 });

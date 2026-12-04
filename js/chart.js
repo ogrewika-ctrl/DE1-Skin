@@ -61,7 +61,7 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
 }
 
 // Profile preview for the editor: the goals of each step over time (pressure, flow on 0–12; temperature as °C / 10).
-export function drawPreview(canvas, view, selected = -1) {
+export function drawPreview(canvas, view, selected = -1, caption = '') {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -73,7 +73,7 @@ export function drawPreview(canvas, view, selected = -1) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const font = Math.max(10, Math.round(w / 34));
+  const font = Math.max(10, Math.min(15, Math.round(w / 34))); // the same drawing serves the small editor graph and the large main chart
   const left = font * 2.2, right = font * .8, top = font * .9, bottom = font * .9;
   const total = Math.max(1, view.total);
   const MAX = 12;
@@ -110,4 +110,5 @@ export function drawPreview(canvas, view, selected = -1) {
   lines(view.temperature, COLORS.temp, 0.1);
   lines(view.flow, COLORS.flow);
   lines(view.pressure, COLORS.pressure);
+  if (caption) { ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(caption, w - right - font * .4, top + font * .2); }
 }

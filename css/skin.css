@@ -111,14 +111,18 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .chart { position: relative; min-height: 0; border-radius: var(--r); border: 1px solid var(--glass-edge); background: var(--chart-fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 calc(var(--u) * .6) calc(var(--u) * 1.8) rgba(0, 0, 0, .20); overflow: hidden; }
 .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-.acts { display: grid; grid-template-columns: 1fr 3fr; gap: var(--gap); }
-.flush, .go { border-radius: 99vw; padding: calc(var(--u) * 1.5); font-weight: 600; text-align: center; }
-.flush { font-size: calc(var(--u) * 1.4); display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.flush b, .flush small { display: block; }
+.acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1.25fr)) minmax(0, 2.2fr); gap: var(--gap); }
+.tool, .go { border-radius: 99vw; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.1); font-weight: 600; text-align: center; }
+.tool { font-size: calc(var(--u) * 1.3); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * .6); min-width: 0; }
+.tool small { font-size: calc(var(--u) * .98); }
+.tool svg { flex: none; width: calc(var(--u) * 2.2); height: calc(var(--u) * 2.2); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.tool span { min-width: 0; text-align: left; }
+.tool b, .tool small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool[data-running="true"] { background: rgba(255, 120, 100, .55); border-color: rgba(255, 200, 190, .9); }
 .go { font-size: calc(var(--u) * 2); background: rgba(255, 255, 255, .88); color: #1b2230; border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 calc(var(--u) * .6) calc(var(--u) * 1.8) rgba(0, 0, 0, .20); }
 .go:active { background: #fff; }
 .go[data-running="true"] { background: rgba(255, 120, 100, .9); color: #fff; border-color: rgba(255, 200, 190, .9); }
-.go:disabled, .flush:disabled { opacity: .45; }
+.go:disabled { opacity: .45; }
 
 /* ---- notice ---- */
 .notice { position: fixed; left: 50%; bottom: calc(var(--u) * 9); transform: translateX(-50%); max-width: 70vw; padding: calc(var(--u) * 1) calc(var(--u) * 1.8); border-radius: 99vw; background: rgba(20, 24, 34, .88); border: 1px solid var(--glass-edge); font-size: calc(var(--u) * 1.3); z-index: 30; }
@@ -257,3 +261,32 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .panel .item.field { display: flex; align-items: center; justify-content: space-between; gap: var(--u); width: 100%; }
 .panel .item.field b { font-size: calc(var(--u) * 1.6); font-variant-numeric: tabular-nums; }
 .panel .item.toggle.on { background: rgba(154, 242, 191, .32); }
+
+/* the goal after the measured weight: nearly as large as the weight itself */
+.read .goal { margin-left: calc(var(--u) * .5); font-size: .8em; font-weight: 400; color: var(--dim); }
+
+/* ---- glass looks, chosen in the settings menu. "soft" is the plain look above. ----
+   Each look only changes how the panels catch light; sizes and layout stay the same. */
+/* clear: thin, see-through glass with a bright rim and a diagonal sheen */
+#app[data-glass="clear"] { --glass-fill: rgba(255, 255, 255, .07); --glass-edge: rgba(255, 255, 255, .5); --chart-fill: rgba(12, 16, 26, .22); }
+#app[data-glass="clear"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .07) 32%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .13) 100%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * .7)) saturate(200%) brightness(1.08); backdrop-filter: blur(calc(var(--glass-blur) * .7)) saturate(200%) brightness(1.08);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), inset 1px 0 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(255, 255, 255, .22), 0 calc(var(--u) * .8) calc(var(--u) * 2.2) rgba(0, 0, 0, .28);
+}
+/* thick: a heavy slab with a lit top edge, a glow along the bottom and a deep shadow */
+#app[data-glass="thick"] { --glass-fill: rgba(255, 255, 255, .15); --glass-edge: rgba(255, 255, 255, .42); }
+#app[data-glass="thick"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .03) 26%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(210%) brightness(1.1); backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(210%) brightness(1.1);
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .10), inset 0 calc(var(--u) * -.9) calc(var(--u) * 1.4) rgba(255, 255, 255, .10), inset 0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(255, 255, 255, .05),
+              0 calc(var(--u) * 1.2) calc(var(--u) * 3) rgba(0, 0, 0, .42), 0 1px 0 rgba(0, 0, 0, .25);
+}
+/* frost: milky, strongly blurred glass */
+#app[data-glass="frost"] { --glass-fill: rgba(255, 255, 255, .24); --glass-fill-strong: rgba(255, 255, 255, .46); --glass-edge: rgba(255, 255, 255, .5); --chart-fill: rgba(20, 26, 40, .42); }
+#app[data-glass="frost"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 2)) saturate(140%); backdrop-filter: blur(calc(var(--glass-blur) * 2)) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(255, 255, 255, .15), 0 calc(var(--u) * .8) calc(var(--u) * 2.2) rgba(0, 0, 0, .22);
+}
+/* the chart keeps a dark base under its sheen so the lines stay readable */
+#app:not([data-glass="soft"]) :is(.chart, .ed-graph) { background-color: var(--chart-fill); }

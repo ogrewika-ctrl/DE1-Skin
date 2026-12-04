@@ -1,9 +1,9 @@
 // Pickers, menus and registration dialogs shown over the main screen.
-import { ROAST_LEVELS, profileTemperature } from './logic.js';
+import { ROAST_LEVELS, profileTemperature, TOOLS, toolText, isSteamOn } from './logic.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, onEditProfile, pad }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, onEditProfile, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -136,12 +136,12 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
       item('Streamline 스킨으로 전환 (프로파일 편집, 샷 기록)', 'data-act="streamline"')}${
       store.state.simulated === null ? '' : item(store.state.simulated ? '가상 머신·저울 끄기' : '가상 머신·저울 켜기 (머신 없이 시험)', 'data-act="simulate"')}${
-      store.state.workflow?.rinseData ? item('물흘리기 시간 · 유량', 'data-act="flush"') : ''}${
-      item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}</div><p class="hint" id="menu-note"></p>`);
+      item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
+      item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
-      if (act === 'flush') return flushForm();
+      if (act === 'glass') { glass.next(); e.target.closest('.item').textContent = `유리 느낌: ${glass.name()} (눌러서 바꾸기)`; return; }
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'simulate') { close(); store.toggleSimulation(); return; }
       if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
@@ -181,27 +181,35 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  function flushForm() {
-    const rinse = store.state.workflow?.rinseData;
-    if (!rinse) return;
-    const panel = open(`<h2>물흘리기 설정</h2>
+  // The small window of flush, hot water or steam: its values, and a start button where the screen may start it.
+  function toolPanel(kind) {
+    const tool = TOOLS[kind];
+    const data = store.state.workflow?.[tool?.key];
+    if (!tool || !data) return;
+    const ghc = store.state.ghc === true;
+    const heater = kind === 'steam' ? isSteamOn(data) : null;
+    const panel = open(`<h2>${tool.title} 설정</h2>
       <div class="list">
-        <button type="button" class="item field" id="flush-seconds"><small>시간</small><b>${esc(rinse.duration)}초</b></button>
-        <button type="button" class="item field" id="flush-flow"><small>유량</small><b>${Number(rinse.flow).toFixed(1)} mL/s</b></button>
+        ${heater === null ? '' : `<button type="button" class="item toggle${heater ? ' on' : ''}" id="tool-heater" role="switch" aria-checked="${heater}">스팀 히터: ${heater ? '켜짐' : '꺼짐'}</button>`}
+        ${tool.fields.map((f) => `<button type="button" class="item field" id="tool-${f.id}"><small>${f.label}</small><b>${
+          kind === 'steam' && f.id === 'targetTemperature' && !heater ? '꺼짐' : esc(toolText(f, data[f.id]))}</b></button>`).join('')}
       </div>
-      ${store.state.ghc ? '<p class="hint" id="flush-ghc">이 머신은 그룹헤드의 물흘리기(플러시) 버튼으로 시작합니다. 여기서는 시간과 유량만 정합니다.</p>' : ''}
-      <div class="row"><button type="button" class="btn primary" data-act="cancel">닫기</button></div>`);
+      ${ghc ? `<p class="hint" id="tool-ghc">이 머신은 그룹헤드의 버튼으로 시작합니다. 여기서는 값만 정합니다.</p>` : ''}
+      <div class="row">${ghc ? '' : '<button type="button" class="btn" id="tool-run">지금 시작</button>'}<button type="button" class="btn primary" data-act="cancel">닫기</button></div>`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
-    const ask = (id, title, hint, value, step, decimal, values) => panel.querySelector(id).addEventListener('click', () => pad.open({
-      title, hint, value, step, decimal,
-      onSave: async (v) => {
-        if (!(await store.setFlush(values(v)))) return `${hint} 사이로 입력해 주세요.`;
-        flushForm(); // show the saved values
-        return true;
-      },
-    }));
-    ask('#flush-seconds', '물흘리기 시간 (초)', '1–60', rinse.duration, 1, false, (v) => ({ duration: v, flow: rinse.flow }));
-    ask('#flush-flow', '물흘리기 유량 (mL/s)', '1–8', Number(rinse.flow).toFixed(1), 0.5, true, (v) => ({ duration: rinse.duration, flow: v }));
+    panel.querySelector('#tool-run')?.addEventListener('click', () => { close(); store.runTool(kind); });
+    panel.querySelector('#tool-heater')?.addEventListener('click', async () => { await store.toggleSteam(); toolPanel(kind); });
+    for (const f of tool.fields) {
+      panel.querySelector(`#tool-${f.id}`).addEventListener('click', () => pad.open({
+        title: `${tool.title} ${f.label} (${f.unit.trim()})`, hint: `${f.min}–${f.max}`, step: f.step, decimal: f.digits > 0,
+        value: kind === 'steam' && f.id === 'targetTemperature' && !heater ? '150' : Number(data[f.id] ?? 0).toFixed(f.digits),
+        onSave: async (v) => {
+          if (!(await store.setTool(kind, f.id, v))) return `${f.min}–${f.max} 사이로 입력해 주세요.`;
+          toolPanel(kind); // show the saved values
+          return true;
+        },
+      }));
+    }
   }
 
   const grinderStep = (s) => s.grinders.find((g) => g.id === s.workflow.context?.grinderId)?.step ?? 0.5;
@@ -222,5 +230,5 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerForm, valueForm, flushForm, powerMenu, close };
+  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerForm, valueForm, toolPanel, powerMenu, close };
 }

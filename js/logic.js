@@ -53,7 +53,7 @@ export function coffeeNameWithRoast(name, roast) {
 }
 
 const STEAM_MIN = 135;
-const STEAM_MAX = 160;
+const STEAM_MAX = 170;
 const STEAM_DEFAULT = 148;
 
 export function isSteamOn(steamSettings) {
@@ -137,4 +137,46 @@ export function createPhaseTracker(stepNames) {
 
 export function axisMax(tSeconds) {
   return Math.max(30, (Math.floor(tSeconds / 10) + 1) * 10);
+}
+
+// Flush, hot water and steam: where each lives in the workflow and what can be set.
+// Ranges are the ones Decaid's own editor offers (doc/workflow-numeric-limits.md); they are not machine limits.
+export const TOOLS = {
+  flush: { title: '물흘리기', state: 'flush', key: 'rinseData', fields: [
+    { id: 'duration', label: '시간', unit: '초', min: 1, max: 60, step: 1, digits: 0 },
+    { id: 'flow', label: '유량', unit: ' mL/s', min: 1, max: 8, step: 0.5, digits: 1 },
+  ] },
+  water: { title: '물공급', state: 'hotWater', key: 'hotWaterData', fields: [
+    { id: 'targetTemperature', label: '온도', unit: '°C', min: 50, max: 95, step: 1, digits: 0 },
+    { id: 'volume', label: '양', unit: ' mL', min: 1, max: 250, step: 5, digits: 0 },
+    { id: 'duration', label: '최대 시간', unit: '초', min: 1, max: 60, step: 1, digits: 0 },
+    { id: 'flow', label: '유량', unit: ' mL/s', min: 1, max: 10, step: 0.5, digits: 1 },
+  ] },
+  steam: { title: '스팀', state: 'steam', key: 'steamSettings', fields: [
+    { id: 'targetTemperature', label: '온도', unit: '°C', min: STEAM_MIN, max: STEAM_MAX, step: 1, digits: 0 },
+    { id: 'duration', label: '시간', unit: '초', min: 1, max: 120, step: 5, digits: 0 },
+    { id: 'flow', label: '유량', unit: ' mL/s', min: 0.4, max: 2.5, step: 0.1, digits: 1 },
+  ] },
+};
+
+export const toolField = (kind, id) => TOOLS[kind]?.fields.find((f) => f.id === id) ?? null;
+export const toolText = (field, value) => `${Number(value ?? 0).toFixed(field.digits)}${field.unit}`;
+
+// A typed value, or null when it is not a number inside the field's range.
+export function toolValue(kind, id, raw) {
+  const f = toolField(kind, id);
+  const t = String(raw ?? '').trim().replace(',', '.');
+  if (!f || !/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = Number(t);
+  if (n < f.min || n > f.max) return null;
+  if (f.digits === 0) return Number.isInteger(n) ? n : null;
+  return Math.round(n * 10) / 10;
+}
+
+export function toolSummary(kind, data) {
+  if (!data || !TOOLS[kind]) return '';
+  const show = (id) => toolText(toolField(kind, id), data[id]);
+  if (kind === 'flush') return `${show('duration')} · ${show('flow')}`;
+  if (kind === 'water') return `${show('targetTemperature')} · ${show('volume')}`;
+  return isSteamOn(data) ? `${show('targetTemperature')} · ${show('duration')}` : '히터 꺼짐';
 }

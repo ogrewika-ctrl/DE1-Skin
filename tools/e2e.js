@@ -67,7 +67,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'steam', 'viz', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'flush', 'go', 'notice']) {
+  for (const id of ['beans', 'status', 'steam', 'viz', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -134,47 +134,93 @@ const hold = async (page, sel) => {
   await page.mouse.up();
 };
 
-await scenario('flushes', {}, async ({ page, mock }) => {
+await scenario('flush, hot water and steam each open a small window of settings', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
-  await page.click('#flush');
-  await expectText(page, '#flush b', '물흘리기 정지');
-  assert.equal(mock.state.machine.state, 'flush');
-  await page.click('#flush');
-  await expectText(page, '#flush b', '물흘리기');
-});
-
-await scenario('flush time and flow are shown and can be changed', {}, async ({ page, mock }) => {
-  await expectText(page, '#flush small', '10초 · 6.0 mL/s');
-  await hold(page, '#flush');
+  await expectText(page, '#tool-flush small', '10초 · 6.0 mL/s');
+  await expectText(page, '#tool-water small', '75°C · 50 mL');
+  await expectText(page, '#tool-steam small', '150°C · 50초');
+  // flush: a tap opens the settings and starts nothing
+  await page.click('#tool-flush');
   await expectText(page, '#sheet h2', '물흘리기 설정');
-  assert.equal(mock.state.machine.state, 'idle', 'holding does not start a flush');
-  await page.click('#flush-seconds');
+  assert.equal(mock.state.machine.state, 'idle');
+  await page.click('#tool-duration');
   await expectText(page, '#pad-value', '10');
   await pad(page, '99');
   await expectText(page, '#pad-note', /1–60/);
   await pad(page, '<<5');
-  await expectText(page, '#flush-seconds b', '5초');
-  await page.click('#flush-flow');
+  await expectText(page, '#tool-duration b', '5초');
+  await page.click('#tool-flow');
   await pad(page, '4.5');
-  await expectText(page, '#flush-flow b', '4.5 mL/s');
-  await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#flush small', '5초 · 4.5 mL/s');
-  assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
-  // also reachable from the settings menu
-  await page.click('#settings');
-  await page.click('#sheet [data-act="flush"]');
-  await expectText(page, '#flush-seconds b', '5초');
+  await expectText(page, '#tool-flow b', '4.5 mL/s');
   await noOverflow(page);
+  await page.click('#sheet [data-act="cancel"]');
+  await expectText(page, '#tool-flush small', '5초 · 4.5 mL/s');
+  assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
+  // hot water
+  await page.click('#tool-water');
+  await expectText(page, '#sheet h2', '물공급 설정');
+  await page.click('#tool-volume');
+  await pad(page, '120');
+  await expectText(page, '#tool-volume b', '120 mL');
+  await page.click('#sheet [data-act="cancel"]');
+  await expectText(page, '#tool-water small', '75°C · 120 mL');
+  // steam: the heater switch lives here too
+  await page.click('#tool-steam');
+  await expectText(page, '#sheet h2', '스팀 설정');
+  await page.screenshot({ path: path.join(out, 'tools.png') });
+  await page.click('#tool-heater');
+  await expectText(page, '#tool-heater', /꺼짐/);
+  await expectText(page, '#steam b', '꺼짐');
+  await page.click('#tool-targetTemperature');
+  await pad(page, '160');
+  await expectText(page, '#tool-heater', /켜짐/);
+  await page.click('#sheet [data-act="cancel"]');
+  await expectText(page, '#tool-steam small', '160°C · 50초');
+});
+
+await scenario('without group-head buttons the window can start and the button stops', {}, async ({ page, mock }) => {
+  await expectText(page, '#status b', '준비됨');
+  await page.click('#tool-flush');
+  await page.click('#tool-run');
+  await expectText(page, '#tool-flush b', '정지');
+  assert.equal(mock.state.machine.state, 'flush');
+  assert.equal(await page.locator('#sheet').isHidden(), true);
+  await page.click('#tool-flush');
+  await expectText(page, '#tool-flush b', '물흘리기');
+  assert.equal(mock.state.machine.state, 'idle');
+});
+
+await scenario('the chart shows the profile until a shot is pulled, and the goal weight is easy to read', {}, async ({ page }) => {
+  await expectText(page, '#status b', '준비됨');
+  assert.equal(await page.getAttribute('#chart', 'data-mode'), 'preview');
+  await expectText(page, '#r-weight .goal', '/ 36 g');
+  const sizes = await page.evaluate(() => [getComputedStyle(document.querySelector('#r-weight .goal')).fontSize, getComputedStyle(document.querySelector('#r-weight .value')).fontSize].map(parseFloat));
+  assert.ok(sizes[0] >= sizes[1] * 0.7, `goal ${sizes[0]}px should be close to the weight ${sizes[1]}px`);
+  await page.screenshot({ path: path.join(out, 'idle.png') });
+  await page.click('#go');
+  await expectText(page, '#go', '정지');
+  await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
+});
+
+await scenario('the glass look can be changed and is remembered', {}, async ({ page }) => {
+  assert.equal(await page.getAttribute('#app', 'data-glass'), 'soft');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="glass"]');
+  assert.equal(await page.getAttribute('#app', 'data-glass'), 'clear');
+  await expectText(page, '#sheet [data-act="glass"]', /선명한 유리/);
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  assert.equal(await page.getAttribute('#app', 'data-glass'), 'clear');
 });
 
 await scenario('with group-head buttons the screen points to them', { ghc: true }, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   await expectText(page, '#go', '그룹헤드 버튼으로 시작');
   assert.equal(await page.isDisabled('#go'), true);
-  await expectText(page, '#flush b', '물흘리기 설정');
-  await page.click('#flush');
+  await page.click('#tool-flush');
   await expectText(page, '#sheet h2', '물흘리기 설정');
-  await expectText(page, '#flush-ghc', /그룹헤드/);
+  await expectText(page, '#tool-ghc', /그룹헤드/);
+  assert.equal(await page.locator('#tool-run').count(), 0, 'no start button: it starts from the group head');
   assert.equal(mock.state.machine.state, 'idle');
   await page.click('#sheet [data-act="cancel"]');
   mock.control.setMachineState('espresso');

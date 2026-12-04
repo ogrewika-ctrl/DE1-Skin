@@ -2,7 +2,7 @@
 import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue,
 } from './logic.js';
 
 const NS = 'de1-glass';
@@ -195,6 +195,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     try { await fn(); } finally { selecting--; }
   }
 
+  // The last shot's graph makes way for the profile's own shape once another profile is chosen.
+  function clearShot() {
+    if (state.machine.state === 'espresso') return;
+    state.shot = { running: false, seconds: 0, series: [], phases: [], boundaries: [] };
+    emit();
+  }
+
   async function selectProfile(id) {
     const entry = state.profiles.find((p) => p.id === id);
     if (!entry) return;
@@ -205,6 +212,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
       await sendWorkflow({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
     });
+    clearShot();
   }
 
   async function selectBean(id) {
@@ -244,6 +252,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       else state.profiles.push(entry);
       let sent = false;
       await choosing(async () => { sent = await sendWorkflow({ profile: entry.profile }); });
+      clearShot();
       return sent ? { ok: true } : { error: '프로파일은 저장했지만 머신에 적용하지 못했습니다. 목록에서 다시 골라 주세요.' };
     } catch {
       return { error: '프로파일을 저장하지 못했습니다.' };
@@ -289,26 +298,27 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   }
   // A second tap landing right after Start is a double tap, not a stop.
   const stop = async () => (Date.now() - startedAt < stopGuardMs ? false : requestState('idle'));
-  async function flush() {
-    if (state.machine.state === 'flush') return requestState('idle');
-    if (status().canFlush) return requestState('flush');
-  }
   async function toggleSleep() {
     if (!state.connected) return;
     if (state.machine.state === 'sleeping') return requestState('idle');
     if (state.machine.state === 'idle') return requestState('sleeping');
   }
 
-  // Flush time and flow live in the workflow. Ranges are the ones Decaid's own editor uses (1–8 mL/s, up to 60 s).
-  async function setFlush({ duration, flow }) {
-    if (!state.workflow) return false;
-    const num = (v) => { const t = String(v ?? '').trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
-    const d = num(duration);
-    const f = num(flow);
-    if (!(Number.isInteger(d) && d >= 1 && d <= 60 && f >= 1 && f <= 8)) return false;
+  // One value of flush, hot water or steam. Returns false, changing nothing, when it is not usable.
+  async function setTool(kind, id, raw) {
+    const tool = TOOLS[kind];
+    const value = toolValue(kind, id, raw);
+    if (!state.workflow || !tool || value === null) return false;
     await flushPending();
-    const current = state.workflow.rinseData ?? {};
-    return sendWorkflow({ rinseData: { targetTemperature: current.targetTemperature ?? 90, duration: d, flow: Math.round(f * 10) / 10 } });
+    return sendWorkflow({ [tool.key]: { ...(state.workflow[tool.key] ?? {}), [id]: value } });
+  }
+
+  // Start it from idle, or stop it when it is the thing running.
+  async function runTool(kind) {
+    const tool = TOOLS[kind];
+    if (!tool) return false;
+    if (state.machine.state === tool.state) return requestState('idle');
+    return status().canFlush ? requestState(tool.state) : false;
   }
 
   function adoptVisualizer(viz) {
@@ -539,7 +549,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, flush, setFlush, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

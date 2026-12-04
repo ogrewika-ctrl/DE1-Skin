@@ -1,6 +1,7 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax } from './logic.js';
-import { drawChart } from './chart.js';
+import { profileTemperature, axisMax, TOOLS, toolSummary } from './logic.js';
+import { drawChart, drawPreview } from './chart.js';
+import { preview } from './profile-edit.js';
 
 const HOLD_MS = 600;
 const REPEAT_DELAY_MS = 400;
@@ -48,7 +49,7 @@ export function mountUi(root, store, handlers = {}) {
   const el = {
     app: root, beans: $('beans'), status: $('status'), steam: $('steam'), viz: $('viz'), settings: $('settings'),
     profile: $('profile'), grinder: $('grinder'), phases: $('phases'), chart: $('chart'),
-    flush: $('flush'), go: $('go'), notice: $('notice'),
+    go: $('go'), notice: $('notice'),
   };
   const cache = new Map();
   const html = (node, value) => { if (cache.get(node) !== value) { cache.set(node, value); node.innerHTML = value; } };
@@ -64,7 +65,6 @@ export function mountUi(root, store, handlers = {}) {
     const c = s.workflow.context ?? {};
     const st = store.status();
     const running = s.machine.state === 'espresso';
-    const flushing = s.machine.state === 'flush';
 
     // beans
     const beans = s.beans.map((b) =>
@@ -100,9 +100,9 @@ export function mountUi(root, store, handlers = {}) {
     html($('r-pressure').querySelector('.value'), withUnit(fixed(s.machine.pressure), 'bar'));
     html($('r-flow').querySelector('.value'), withUnit(fixed(s.machine.flow), 'mL/s'));
     html($('r-temp').querySelector('.value'), withUnit(fixed(s.machine.mixTemp), '°C'));
-    html($('r-weight').querySelector('.value'), s.scale.connected
-      ? withUnit(fixed(s.scale.weight), c.targetYield > 0 ? `/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g` : 'g')
-      : '저울 없음');
+    html($('r-weight').querySelector('.value'), !s.scale.connected ? '저울 없음'
+      : c.targetYield > 0 ? `${fixed(s.scale.weight)}<span class="goal">/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g</span>`
+        : withUnit(fixed(s.scale.weight), 'g'));
 
     // phases
     const phases = s.shot.phases.length
@@ -115,10 +115,14 @@ export function mountUi(root, store, handlers = {}) {
     txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
     attr(el.go, 'data-running', String(running));
     el.go.disabled = !(running || st.canStart);
-    txt(el.flush.querySelector('b'), flushing ? '물흘리기 정지' : (s.ghc ? '물흘리기 설정' : '물흘리기')); // with group-head buttons the screen only sets it up
-    const rinse = s.workflow?.rinseData;
-    txt(el.flush.querySelector('small'), rinse ? `${rinse.duration}초 · ${Number(rinse.flow).toFixed(1)} mL/s` : '');
-    el.flush.disabled = !(flushing || st.canFlush || s.ghc);
+    // flush, hot water, steam: a tap opens its settings; while it runs the same button stops it
+    for (const [kind, tool] of Object.entries(TOOLS)) {
+      const btn = $(`tool-${kind}`);
+      const on = s.machine.state === tool.state;
+      txt(btn.querySelector('b'), on ? '정지' : tool.title);
+      txt(btn.querySelector('small'), toolSummary(kind, s.workflow[tool.key]));
+      attr(btn, 'data-running', String(on));
+    }
 
     // notice
     el.notice.hidden = !s.notice;
@@ -126,10 +130,15 @@ export function mountUi(root, store, handlers = {}) {
 
     // chart: redraw only when its inputs changed
     const series = s.shot.series;
-    const key = `${series.length}|${s.shot.boundaries.length}|${el.chart.clientWidth}x${el.chart.clientHeight}`;
+    // Before a shot there is nothing measured, so the chart shows what the profile asks for.
+    const planned = series.length === 0 && !s.shot.running;
+    const size = `${el.chart.clientWidth}x${el.chart.clientHeight}`;
+    const key = planned ? `plan|${JSON.stringify(s.workflow.profile?.steps ?? [])}|${size}` : `${series.length}|${s.shot.boundaries.length}|${size}`;
     if (key !== chartKey) {
       chartKey = key;
-      drawChart(el.chart, { series, boundaries: s.shot.boundaries, axisMax: axisMax(series.length ? series[series.length - 1].t : 0) });
+      attr(el.chart, 'data-mode', planned ? 'preview' : 'shot');
+      if (planned) drawPreview(el.chart, preview(s.workflow.profile ?? {}), -1, '프로파일 미리보기 (목표값)');
+      else drawChart(el.chart, { series, boundaries: s.shot.boundaries, axisMax: axisMax(series.length ? series[series.length - 1].t : 0) });
     }
   }
 
@@ -169,11 +178,9 @@ export function mountUi(root, store, handlers = {}) {
     repeat($(field).querySelector('.plus'), () => store.adjust(field, 1));
   }
   press(el.go, { tap: () => (store.state.machine.state === 'espresso' ? store.stop() : store.start()) });
-  // With group-head buttons the screen cannot start a flush, so a tap opens its settings instead.
-  press(el.flush, {
-    tap: () => (store.state.ghc && store.state.machine.state !== 'flush' ? handlers.onFlushSettings?.() : store.flush()),
-    hold: () => handlers.onFlushSettings?.(),
-  });
+  for (const [kind, tool] of Object.entries(TOOLS)) {
+    press($(`tool-${kind}`), { tap: () => (store.state.machine.state === tool.state ? store.runTool(kind) : handlers.onTool?.(kind)) });
+  }
 
   schedule();
   return { render: schedule };

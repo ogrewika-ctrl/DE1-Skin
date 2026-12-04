@@ -32,6 +32,21 @@ const background = {
     try { localStorage.setItem(BG_KEY, root.dataset.bg); } catch { /* private mode: not remembered */ }
   },
 };
+// How strongly the panels look like glass. Remembered on this device only.
+const GLASSES = [['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
+const GLASS_KEY = 'de1-glass-glass';
+const glass = {
+  name: () => GLASSES.find(([id]) => id === root.dataset.glass)?.[1] ?? '',
+  next() {
+    const at = GLASSES.findIndex(([id]) => id === root.dataset.glass);
+    root.dataset.glass = GLASSES[(at + 1) % GLASSES.length][0];
+    try { localStorage.setItem(GLASS_KEY, root.dataset.glass); } catch { /* private mode: not remembered */ }
+  },
+};
+try {
+  const savedGlass = new URLSearchParams(location.search).get('glass') ?? localStorage.getItem(GLASS_KEY);
+  if (GLASSES.some(([id]) => id === savedGlass)) root.dataset.glass = savedGlass;
+} catch { /* keep the default */ }
 try {
   const saved = localStorage.getItem(BG_KEY);
   if (BACKGROUNDS.some(([id]) => id === saved)) root.dataset.bg = saved;
@@ -39,12 +54,12 @@ try {
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, onEditProfile: editor.open, pad });
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, onEditProfile: editor.open, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onVisualizer: sheets.visualizerForm,
   onEditValue: sheets.valueForm,
-  onFlushSettings: sheets.flushForm,
+  onTool: sheets.toolPanel,
   onPower: sheets.powerMenu,
   onPickProfile: sheets.pickProfile,
   onPickGrinder: sheets.pickGrinder,
