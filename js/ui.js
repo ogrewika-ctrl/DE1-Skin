@@ -47,7 +47,7 @@ function repeat(el, fn) {
 export function mountUi(root, store, handlers = {}) {
   const $ = (id) => root.querySelector(`#${id}`);
   const el = {
-    app: root, beans: $('beans'), status: $('status'), power: $('power'), saver: $('saver'), viz: $('viz'), settings: $('settings'),
+    app: root, beans: $('beans'), status: $('status'), power: $('power'), saver: $('saver'), settings: $('settings'),
     profile: $('profile'), grinder: $('grinder'), phases: $('phases'), chart: $('chart'),
     go: $('go'), notice: $('notice'),
   };
@@ -85,8 +85,6 @@ export function mountUi(root, store, handlers = {}) {
     el.power.disabled = !(s.connected && s.machine.state === 'idle'); // sleep is offered only when nothing is running
     const asleep = s.connected && st.sleeping;
     if (el.saver.hidden === asleep) { el.saver.hidden = !asleep; if (asleep) tick(); }
-    txt(el.viz.querySelector('b'), s.visualizerAuto === null ? '확인 안 됨' : s.visualizerAuto ? '자동 업로드' : '업로드 꺼짐');
-    attr(el.viz, 'data-on', String(s.visualizerAuto === true));
 
     // left column
     txt(el.profile.querySelector('b'), s.workflow.profile?.title ?? '–');
@@ -180,7 +178,6 @@ export function mountUi(root, store, handlers = {}) {
   press($('r-weight'), { tap: () => { if (!store.state.scale.connected) store.connectScale(); } });
   press(el.saver, { tap: () => store.toggleSleep() });
   setInterval(tick, 1000);
-  press(el.viz, { tap: () => handlers.onVisualizer?.() });
   press(el.settings, { tap: () => handlers.onSettingsMenu?.(), hold: () => handlers.onSettingsMenu?.() });
   press(el.profile, { tap: () => handlers.onPickProfile?.() });
   press(el.grinder, { tap: () => handlers.onPickGrinder?.() });

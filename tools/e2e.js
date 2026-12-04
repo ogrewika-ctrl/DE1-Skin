@@ -67,7 +67,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'power', 'viz', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['beans', 'status', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -81,8 +81,10 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   await expectText(page, '#beans .bean.on span', 'COFFEE LIBRE · Dark');
   await expectText(page, '#status b', '준비됨');
   assert.equal(await page.locator('#steam').count(), 0, 'the heater switch lives in the steam window only');
-  await expectText(page, '#power b', '절전');
-  await expectText(page, '#viz b', '자동 업로드');
+  assert.equal(await page.locator('#power svg').count(), 1, 'the power button is a symbol');
+  assert.equal((await text(page, '#power')).trim(), '', 'and carries no words');
+  assert.equal(await page.getAttribute('#power', 'aria-label'), '절전');
+  assert.equal(await page.locator('#viz').count(), 0, 'no Visualizer button on the main screen');
   await expectText(page, '#go', '추출 시작');
   assert.equal(await page.locator('#phases .ph').count(), 3);
   await noOverflow(page);
@@ -237,7 +239,11 @@ await scenario('the power button puts the machine to sleep and shows a clock; a 
   assert.equal(mock.state.machine.state, 'sleeping');
   await expectText(page, '#saver-time', /^\d\d:\d\d$/);
   await expectText(page, '#saver-date', /\d+월 \d+일 .요일/);
-  assert.equal(await page.locator('#saver svg').count(), 1, 'a drawing of the machine');
+  // the same arrangement as Streamline's default: its dark Decent picture, the clock low in the middle
+  assert.match(await page.locator('#saver').evaluate((n) => getComputedStyle(n).backgroundImage), /img\/saver-decent\.jpg/);
+  const clock = await page.locator('#saver-time').boundingBox();
+  assert.ok(clock.y > 1024 * 0.6, `clock sits low: ${clock.y}`);
+  assert.ok(Math.abs(clock.x + clock.width / 2 - 683) < 40, 'clock is centred');
   await page.screenshot({ path: path.join(out, 'saver.png') });
   await page.click('#saver');
   await page.waitForSelector('#saver', { state: 'hidden' });
@@ -425,21 +431,24 @@ await scenario('settings offers its screen when the plugin is loaded', { setting
   assert.equal(await page.locator('#sheet [data-act="settings"]').count(), 1);
 });
 
-await scenario('the Visualizer chip opens its own settings', {}, async ({ page, mock }) => {
-  await expectText(page, '#viz b', '자동 업로드');
-  await page.click('#viz');
+await scenario('Visualizer settings open from the settings menu', {}, async ({ page, mock }) => {
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="visualizer"]', 'Visualizer: 자동 업로드 켜짐');
+  await page.click('#sheet [data-act="visualizer"]');
   await expectText(page, '#sheet h2', 'Visualizer');
   assert.equal(await page.inputValue('#viz-user'), 'me@example.com');
   assert.equal(await page.getAttribute('#viz-pass', 'placeholder'), '저장되어 있음 (바꿀 때만 입력)');
   await page.click('#viz-auto');
   await page.fill('#viz-user', 'you@example.com');
   await page.click('#viz-save');
-  await expectText(page, '#viz b', '업로드 꺼짐');
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="visualizer"]', 'Visualizer: 자동 업로드 꺼짐');
   assert.deepEqual(mock.state.visualizer, { AutoUpload: false, Username: 'you@example.com', Password: 'secret' });
 });
 
 await scenario('Visualizer settings explain a refusal', { protect: true, allowFailure: true }, async ({ page, mock }) => {
-  await page.click('#viz');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="visualizer"]');
   await page.click('#viz-auto');
   await page.click('#viz-save');
   await expectText(page, '#viz-note', /Plugins/);

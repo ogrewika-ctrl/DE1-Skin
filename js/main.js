@@ -57,7 +57,6 @@ const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
 const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, onEditProfile: editor.open, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
-  onVisualizer: sheets.visualizerForm,
   onEditValue: sheets.valueForm,
   onTool: sheets.toolPanel,
   onPickProfile: sheets.pickProfile,
