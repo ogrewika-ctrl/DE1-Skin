@@ -115,7 +115,7 @@ export function mountUi(root, store, handlers = {}) {
     txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
     attr(el.go, 'data-running', String(running));
     el.go.disabled = !(running || st.canStart);
-    txt(el.flush.querySelector('b'), flushing ? '플러시 정지' : '플러시');
+    txt(el.flush.querySelector('b'), flushing ? '플러시 정지' : (s.ghc ? '플러시 설정' : '플러시')); // with group-head buttons the screen only sets it up
     const rinse = s.workflow?.rinseData;
     txt(el.flush.querySelector('small'), rinse ? `${rinse.duration}초 · ${Number(rinse.flow).toFixed(1)} mL/s` : '');
     el.flush.disabled = !(flushing || st.canFlush || s.ghc);

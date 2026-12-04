@@ -161,6 +161,7 @@ await scenario('with group-head buttons the screen points to them', { ghc: true 
   await expectText(page, '#status b', '준비됨');
   await expectText(page, '#go', '그룹헤드 버튼으로 시작');
   assert.equal(await page.isDisabled('#go'), true);
+  await expectText(page, '#flush b', '플러시 설정');
   await page.click('#flush');
   await expectText(page, '#sheet h2', '플러시 설정');
   await expectText(page, '#flush-ghc', /그룹헤드/);
