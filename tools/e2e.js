@@ -245,6 +245,25 @@ await scenario('the power button puts the machine to sleep and shows a clock; a 
   assert.equal(mock.state.machine.state, 'idle');
 });
 
+await scenario('a missing scale can be looked for from the weight tile', {}, async ({ page, mock }) => {
+  await expectText(page, '#r-weight .value', /36 g/);
+  mock.control.setScaleConnected(false);
+  await expectText(page, '#r-weight .value', '저울 연결');
+  await page.click('#r-weight');
+  await expectText(page, '#r-weight .value', /36 g/);
+  await expectText(page, '#notice', '저울이 연결되었습니다.');
+  assert.equal(mock.state.scans, 1);
+});
+
+await scenario('the settings menu can look for the scale and says when none is found', { scaleInReach: false }, async ({ page, mock }) => {
+  mock.control.setScaleConnected(false);
+  await expectText(page, '#r-weight .value', '저울 연결');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="scale"]');
+  await expectText(page, '#notice', /저울을 찾지 못했습니다/, 8000); // the skin waits a few seconds for the scale to report in
+  assert.equal(mock.state.scans, 1);
+});
+
 await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   mock.control.setMachineConnected(false);

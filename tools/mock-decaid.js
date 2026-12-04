@@ -67,7 +67,7 @@ const merge = (base, patch) => {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false } = {}) {
+export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true } = {}) {
   const state = seedState(seed);
   state.settings = { simulatedDevices: [] };
   state.scans = 0;
@@ -206,7 +206,11 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/plugins' && method === 'GET') return [200, state.plugins];
     if (p === '/settings' && method === 'GET') return [200, state.settings];
     if (p === '/settings' && method === 'POST') { Object.assign(state.settings, body); return [200, state.settings]; }
-    if (p === '/devices/scan' && method === 'GET') { state.scans++; return [200, []]; }
+    if (p === '/devices/scan' && method === 'GET') {
+      state.scans++;
+      if (scaleInReach && !state.scale.connected) control.setScaleConnected(true); // a scan fills the empty scale slot
+      return [200, []];
+    }
     if (p === '/plugins/settings.reaplugin/ui' && method === 'GET') {
       return state.plugins.some(x => x.id === 'settings.reaplugin' && x.loaded) ? [200, { mock: 'settings page' }] : [404, { error: 'plugin with settings.reaplugin not loaded' }];
     }

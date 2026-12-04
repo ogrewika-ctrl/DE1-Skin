@@ -101,7 +101,7 @@ export function mountUi(root, store, handlers = {}) {
     html($('r-pressure').querySelector('.value'), withUnit(fixed(s.machine.pressure), 'bar'));
     html($('r-flow').querySelector('.value'), withUnit(fixed(s.machine.flow), 'mL/s'));
     html($('r-temp').querySelector('.value'), withUnit(fixed(s.machine.mixTemp), '°C'));
-    html($('r-weight').querySelector('.value'), !s.scale.connected ? '저울 없음'
+    html($('r-weight').querySelector('.value'), !s.scale.connected ? '저울 연결'
       : c.targetYield > 0 ? `${fixed(s.scale.weight)}<span class="goal">/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g</span>`
         : withUnit(fixed(s.scale.weight), 'g'));
 
@@ -177,6 +177,7 @@ export function mountUi(root, store, handlers = {}) {
     hold: (e) => { const b = beanOf(e); if (b?.dataset.id) handlers.onBeanMenu?.(b.dataset.id); },
   });
   press(el.power, { tap: () => store.toggleSleep() });
+  press($('r-weight'), { tap: () => { if (!store.state.scale.connected) store.connectScale(); } });
   press(el.saver, { tap: () => store.toggleSleep() });
   setInterval(tick, 1000);
   press(el.viz, { tap: () => handlers.onVisualizer?.() });

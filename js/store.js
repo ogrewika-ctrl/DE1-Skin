@@ -374,6 +374,26 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     } catch { notify('가상 기기 설정을 바꾸지 못했습니다.'); }
   }
 
+  // Ask Decaid to look for a scale. The scan itself answers before the scale reports in, so wait a little for it.
+  let scaleSearch = null;
+  function connectScale({ waitMs = 4000 } = {}) {
+    if (state.scale.connected) { notify('저울이 이미 연결되어 있습니다.'); emit(); return Promise.resolve(true); }
+    if (scaleSearch) return scaleSearch;
+    notify('저울을 찾는 중입니다…'); emit();
+    scaleSearch = (async () => {
+      try {
+        await api.get('/devices/scan?connect=true');
+        const until = Date.now() + waitMs;
+        while (!state.scale.connected && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+        notify(state.scale.connected ? '저울이 연결되었습니다.' : '저울을 찾지 못했습니다. 저울 전원이 켜져 있는지 확인해 주세요.');
+      } catch { notify('저울을 찾지 못했습니다. Decaid가 요청을 받지 못했습니다.'); }
+      scaleSearch = null;
+      emit();
+      return state.scale.connected;
+    })();
+    return scaleSearch;
+  }
+
   const toBean = (bean, batch) => ({ id: bean.id, roaster: bean.roaster, name: bean.name, roast: batch?.roastLevel ?? null, batchId: batch?.id ?? null });
 
   async function addBean({ roaster, name, roast }) {
@@ -549,7 +569,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }
