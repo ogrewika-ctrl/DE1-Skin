@@ -112,13 +112,13 @@ export function mountUi(root, store, handlers = {}) {
       `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
 
     // actions
-    txt(el.go, running ? '정지' : '추출 시작');
+    txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
     attr(el.go, 'data-running', String(running));
     el.go.disabled = !(running || st.canStart);
     txt(el.flush.querySelector('b'), flushing ? '플러시 정지' : '플러시');
     const rinse = s.workflow?.rinseData;
     txt(el.flush.querySelector('small'), rinse ? `${rinse.duration}초 · ${Number(rinse.flow).toFixed(1)} mL/s` : '');
-    el.flush.disabled = !(flushing || st.canFlush);
+    el.flush.disabled = !(flushing || st.canFlush || s.ghc);
 
     // notice
     el.notice.hidden = !s.notice;
@@ -155,7 +155,7 @@ export function mountUi(root, store, handlers = {}) {
     hold: (e) => { const b = beanOf(e); if (b?.dataset.id) handlers.onBeanMenu?.(b.dataset.id); },
   });
   press(el.status, {
-    tap: () => { if (store.status().sleeping) store.toggleSleep(); },
+    tap: () => { if (store.status().sleeping) store.toggleSleep(); else handlers.onPower?.(); },
     hold: () => { if (!store.status().sleeping) store.toggleSleep(); },
   });
   press(el.steam, { tap: () => store.toggleSteam() });
@@ -169,7 +169,11 @@ export function mountUi(root, store, handlers = {}) {
     repeat($(field).querySelector('.plus'), () => store.adjust(field, 1));
   }
   press(el.go, { tap: () => (store.state.machine.state === 'espresso' ? store.stop() : store.start()) });
-  press(el.flush, { tap: () => store.flush(), hold: () => handlers.onFlushSettings?.() }); // hold: time and flow
+  // With group-head buttons the screen cannot start a flush, so a tap opens its settings instead.
+  press(el.flush, {
+    tap: () => (store.state.ghc && store.state.machine.state !== 'flush' ? handlers.onFlushSettings?.() : store.flush()),
+    hold: () => handlers.onFlushSettings?.(),
+  });
 
   schedule();
   return { render: schedule };

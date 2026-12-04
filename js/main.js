@@ -43,6 +43,7 @@ mountUi(root, store, {
   onVisualizer: sheets.visualizerMenu,
   onEditValue: sheets.valueForm,
   onFlushSettings: sheets.flushForm,
+  onPower: sheets.powerMenu,
   onPickProfile: sheets.pickProfile,
   onPickGrinder: sheets.pickGrinder,
   onAddBean: () => sheets.beanForm(),

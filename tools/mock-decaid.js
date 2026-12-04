@@ -67,7 +67,7 @@ const merge = (base, patch) => {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false } = {}) {
+export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false } = {}) {
   const state = seedState(seed);
   state.settings = { simulatedDevices: [] };
   state.scans = 0;
@@ -187,9 +187,12 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if ((m = p.match(/^\/machine\/state\/(\w+)$/)) && method === 'PUT') {
       if (!state.machine.connected) return [503, { error: 'machine not connected' }];
       if (!['idle', 'sleeping', 'espresso', 'steam', 'hotWater', 'flush'].includes(m[1])) return [400, { error: 'bad state' }];
+      // Assumed from the DE1's behaviour: with group-head buttons, a start asked for by the app is accepted but does nothing.
+      if (ghc && ['espresso', 'steam', 'hotWater', 'flush'].includes(m[1])) return [200, {}];
       setMachineState(m[1]); return [200, {}];
     }
     if (p === '/machine/state' && method === 'GET') return [200, snapshot()];
+    if (p === '/machine/info' && method === 'GET') return state.machine.connected ? [200, { version: '1.5.0', model: 'DE1+', GHC: ghc, extra: {} }] : [503, { error: 'machine not connected' }];
     if (p === '/machine/waterLevels' && method === 'GET') return [200, state.water];
     if (p === '/devices' && method === 'GET') return [200, devices().devices];
     if (p === '/plugins/visualizer.reaplugin/settings' && method === 'GET') return [200, state.visualizer];

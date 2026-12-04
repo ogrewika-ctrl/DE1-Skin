@@ -148,12 +148,21 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
 
   const visualizerMenu = () => settingsMenu('Visualizer 계정과 자동 업로드는 Decaid 대시보드의 Plugins에서 설정합니다.');
 
+  function powerMenu() {
+    if (store.state.machine.state !== 'idle' || !store.state.connected) return;
+    const panel = open(`<h2>머신</h2><div class="list">${item('머신 끄기 (절전)', 'data-act="sleep"')}</div><p class="hint">절전 중에는 같은 자리를 누르면 다시 켜집니다.</p>`);
+    panel.addEventListener('click', (e) => {
+      if (e.target.closest('[data-act="sleep"]')) { close(); store.toggleSleep(); }
+    });
+  }
+
   function flushForm() {
     const rinse = store.state.workflow?.rinseData;
     if (!rinse) return;
     const panel = open(`<h2>플러시 설정</h2>
       <label>시간 (초, 1–60)<input id="flush-seconds" type="text" inputmode="numeric" autocomplete="off" value="${esc(rinse.duration)}"></label>
       <label>유량 (mL/s, 1–8)<input id="flush-flow" type="text" inputmode="decimal" autocomplete="off" value="${esc(rinse.flow)}"></label>
+      ${store.state.ghc ? '<p class="hint" id="flush-ghc">이 머신은 그룹헤드의 플러시 버튼으로 시작합니다. 여기서는 시간과 유량만 정합니다.</p>' : ''}
       <p class="hint" id="flush-note"></p>
       ${actions('flush-save')}`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
@@ -192,5 +201,5 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
   }
 
-  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerMenu, valueForm, flushForm, close };
+  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerMenu, valueForm, flushForm, powerMenu, close };
 }

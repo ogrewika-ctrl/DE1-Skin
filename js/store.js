@@ -22,6 +22,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0,
     visualizerAuto: null, steamOn: false, settingsUi: false, simulated: null,
+    ghc: null,              // true: the machine has buttons on the group head, and starts only from them
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
     notice: null,
   };
@@ -271,6 +272,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     });
     // Just after a shot ends the button under the finger turns from Stop into Start; hold it back briefly.
     if (Date.now() - shotEndedAt < cooldownMs) st.canStart = false;
+    if (state.ghc) { st.canStart = false; st.canFlush = false; }
     return st;
   };
 
@@ -461,7 +463,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function load() {
     const safe = (p, fallback) => p.catch(() => fallback);
     // The lists must load: showing "no beans" after a failed read would invite registering them again.
-    const [workflow, profiles, beans, grinders, combosStored, steamStored, viz, plugins, settings] = await Promise.all([
+    const [workflow, profiles, beans, grinders, combosStored, steamStored, viz, plugins, settings, info] = await Promise.all([
       api.get('/workflow'),
       api.get('/profiles'),
       api.get('/beans'),
@@ -471,6 +473,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       safe(api.get('/plugins/visualizer.reaplugin/settings'), null),
       safe(api.get('/plugins'), []),
       safe(api.get('/settings'), null),
+      safe(api.get('/machine/info'), null),
     ]);
     state.profiles = (profiles ?? []).map((p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile, isDefault: p.isDefault === true }));
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
@@ -483,6 +486,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
     state.simulated = Array.isArray(settings?.simulatedDevices) ? settings.simulatedDevices.includes('machine') : null;
     state.visualizerAuto = viz && typeof viz.AutoUpload === 'boolean' ? viz.AutoUpload : null;
+    state.ghc = typeof info?.GHC === 'boolean' ? info.GHC : null;
     adopt(workflow);
     state.ready = true;
 
@@ -495,6 +499,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     closers.push(api.stream('/devices', (msg) => {
       if (!Array.isArray(msg.devices)) return;
       state.connected = msg.devices.some((d) => d.type === 'machine' && d.state === 'connected');
+      // The machine may connect after the screen loads; ask once it is there.
+      if (state.connected && state.ghc === null) api.get('/machine/info').then((i) => { if (typeof i?.GHC === 'boolean') { state.ghc = i.GHC; emit(); } }).catch(() => {});
       emit();
     }));
     closers.push(api.stream('/machine/waterLevels', (msg) => { state.water = msg.currentLevel ?? null; emit(); }));

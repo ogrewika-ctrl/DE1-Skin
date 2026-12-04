@@ -157,6 +157,33 @@ await scenario('flush time and flow are shown and can be changed', {}, async ({ 
   await noOverflow(page);
 });
 
+await scenario('with group-head buttons the screen points to them', { ghc: true }, async ({ page, mock }) => {
+  await expectText(page, '#status b', '준비됨');
+  await expectText(page, '#go', '그룹헤드 버튼으로 시작');
+  assert.equal(await page.isDisabled('#go'), true);
+  await page.click('#flush');
+  await expectText(page, '#sheet h2', '플러시 설정');
+  await expectText(page, '#flush-ghc', /그룹헤드/);
+  assert.equal(mock.state.machine.state, 'idle');
+  await page.click('#sheet [data-act="cancel"]');
+  mock.control.setMachineState('espresso');
+  await expectText(page, '#go', '정지');
+  await page.waitForTimeout(900);
+  await page.click('#go');
+  await expectText(page, '#go', '그룹헤드 버튼으로 시작');
+  assert.equal(mock.state.machine.state, 'idle');
+});
+
+await scenario('tapping the status offers to put the machine to sleep', {}, async ({ page, mock }) => {
+  await expectText(page, '#status b', '준비됨');
+  await page.click('#status');
+  await page.click('#sheet [data-act="sleep"]');
+  await expectText(page, '#status b', /절전 중/);
+  assert.equal(mock.state.machine.state, 'sleeping');
+  await page.click('#status');
+  await expectText(page, '#status b', '준비됨');
+});
+
 await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   mock.control.setMachineConnected(false);

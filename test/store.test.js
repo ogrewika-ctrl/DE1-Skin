@@ -435,3 +435,24 @@ test('setFlush saves the flush time and flow, and refuses values outside Decaid\
   }
   assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
 });
+
+test('a machine with group-head buttons: start and flush are left to the buttons, stop still works', async (t) => {
+  const { store, mock } = await setup(t, { ghc: true });
+  assert.equal(store.state.ghc, true);
+  await until(() => store.status().text === '준비됨');
+  assert.equal(store.status().canStart, false);
+  assert.equal(store.status().canFlush, false);
+  await store.start();
+  await store.flush();
+  assert.equal(mock.state.machine.state, 'idle');
+  mock.control.setMachineState('flush'); // the button on the group head
+  await until(() => store.state.machine.state === 'flush');
+  await store.flush();
+  await until(() => mock.state.machine.state === 'idle');
+});
+
+test('a machine without group-head buttons starts from the screen', async (t) => {
+  const { store } = await setup(t);
+  assert.equal(store.state.ghc, false);
+  await until(() => store.status().canStart === true);
+});
