@@ -173,14 +173,6 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  function powerMenu() {
-    if (store.state.machine.state !== 'idle' || !store.state.connected) return;
-    const panel = open(`<h2>머신</h2><div class="list">${item('머신 끄기 (절전)', 'data-act="sleep"')}</div><p class="hint">절전 중에는 같은 자리를 누르면 다시 켜집니다.</p>`);
-    panel.addEventListener('click', (e) => {
-      if (e.target.closest('[data-act="sleep"]')) { close(); store.toggleSleep(); }
-    });
-  }
-
   // The small window of flush, hot water or steam: its values, and a start button where the screen may start it.
   function toolPanel(kind) {
     const tool = TOOLS[kind];
@@ -230,5 +222,5 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerForm, valueForm, toolPanel, powerMenu, close };
+  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerForm, valueForm, toolPanel, close };
 }

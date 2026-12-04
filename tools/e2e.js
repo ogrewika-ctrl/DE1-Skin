@@ -67,7 +67,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'steam', 'viz', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['beans', 'status', 'power', 'viz', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -80,7 +80,8 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   await expectText(page, '#beans .bean.on b', 'Dark Libre');
   await expectText(page, '#beans .bean.on span', 'COFFEE LIBRE · Dark');
   await expectText(page, '#status b', '준비됨');
-  await expectText(page, '#steam b', '켜짐');
+  assert.equal(await page.locator('#steam').count(), 0, 'the heater switch lives in the steam window only');
+  await expectText(page, '#power b', '절전');
   await expectText(page, '#viz b', '자동 업로드');
   await expectText(page, '#go', '추출 시작');
   assert.equal(await page.locator('#phases .ph').count(), 3);
@@ -88,7 +89,7 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   await page.screenshot({ path: path.join(out, 'idle.png') });
 });
 
-await scenario('adjusts values and toggles steam', {}, async ({ page, mock }) => {
+await scenario('adjusts values', {}, async ({ page, mock }) => {
   await page.click('#temp .plus');
   await expectText(page, '#temp .value', /^93\.5/);
   await until(() => mock.state.workflow.profile.steps.every((s) => s.temperature === 93.5), 'temperature reached the mock');
@@ -99,9 +100,6 @@ await scenario('adjusts values and toggles steam', {}, async ({ page, mock }) =>
   await expectText(page, '#yield .value', /^36\.5/);
   await expectText(page, '#grind .value', '1.9');
   await until(() => mock.state.workflow.context.grinderSetting === '1.9' && mock.state.workflow.context.targetYield === 36.5, 'values reached the mock');
-  await page.click('#steam');
-  await expectText(page, '#steam b', '꺼짐');
-  assert.equal(mock.state.workflow.steamSettings.targetTemperature, 0);
 });
 
 await scenario('runs a shot', {}, async ({ page, mock }) => {
@@ -170,7 +168,7 @@ await scenario('flush, hot water and steam each open a small window of settings'
   await page.screenshot({ path: path.join(out, 'tools.png') });
   await page.click('#tool-heater');
   await expectText(page, '#tool-heater', /꺼짐/);
-  await expectText(page, '#steam b', '꺼짐');
+  assert.equal(mock.state.workflow.steamSettings.targetTemperature, 0);
   await page.click('#tool-targetTemperature');
   await pad(page, '160');
   await expectText(page, '#tool-heater', /켜짐/);
@@ -231,14 +229,20 @@ await scenario('with group-head buttons the screen points to them', { ghc: true 
   assert.equal(mock.state.machine.state, 'idle');
 });
 
-await scenario('tapping the status offers to put the machine to sleep', {}, async ({ page, mock }) => {
+await scenario('the power button puts the machine to sleep and shows a clock; a tap wakes it', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
-  await page.click('#status');
-  await page.click('#sheet [data-act="sleep"]');
-  await expectText(page, '#status b', /절전 중/);
+  assert.equal(await page.locator('#saver').isVisible(), false);
+  await page.click('#power');
+  await page.waitForSelector('#saver', { state: 'visible' });
   assert.equal(mock.state.machine.state, 'sleeping');
-  await page.click('#status');
+  await expectText(page, '#saver-time', /^\d\d:\d\d$/);
+  await expectText(page, '#saver-date', /\d+월 \d+일 .요일/);
+  assert.equal(await page.locator('#saver svg').count(), 1, 'a drawing of the machine');
+  await page.screenshot({ path: path.join(out, 'saver.png') });
+  await page.click('#saver');
+  await page.waitForSelector('#saver', { state: 'hidden' });
   await expectText(page, '#status b', '준비됨');
+  assert.equal(mock.state.machine.state, 'idle');
 });
 
 await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) => {
@@ -249,8 +253,8 @@ await scenario('handles a lost machine and sleep', {}, async ({ page, mock }) =>
   mock.control.setMachineConnected(true);
   await expectText(page, '#status b', '준비됨');
   mock.control.setMachineState('sleeping');
-  await expectText(page, '#status b', '절전 중 · 눌러서 깨우기');
-  await page.click('#status');
+  await page.waitForSelector('#saver', { state: 'visible' }); // also when the machine was put to sleep elsewhere
+  await page.click('#saver');
   await expectText(page, '#status b', '준비됨');
 });
 

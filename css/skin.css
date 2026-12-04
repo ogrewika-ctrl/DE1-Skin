@@ -290,3 +290,14 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 }
 /* the chart keeps a dark base under its sheen so the lines stay readable */
 #app:not([data-glass="soft"]) :is(.chart, .ed-graph) { background-color: var(--chart-fill); }
+
+/* ---- sleep screen: the machine and a clock on a dark screen ---- */
+.chip:disabled { opacity: .45; }
+.saver { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #05070b; color: rgba(255, 255, 255, .78); }
+.saver[hidden] { display: none; }
+.saver-in { display: grid; justify-items: center; gap: calc(var(--u) * 1.2); transform: translate(calc(var(--dx, 0) * var(--u)), calc(var(--dy, 0) * var(--u))); }
+.saver svg { width: calc(var(--u) * 26); fill: none; stroke: rgba(255, 255, 255, .42); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.saver b { font-size: calc(var(--u) * 13); font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.saver span { font-size: calc(var(--u) * 2.2); }
+.saver small { margin-top: calc(var(--u) * 2); font-size: calc(var(--u) * 1.3); color: rgba(255, 255, 255, .38); }
+#power b::before { display: none; }

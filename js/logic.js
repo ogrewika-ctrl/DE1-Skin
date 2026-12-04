@@ -75,7 +75,7 @@ export function steamOn(steamSettings, remembered) {
 const STATE_TEXT = {
   idle: ['준비됨', 'ok'],
   booting: ['시작하는 중', 'busy'],
-  sleeping: ['절전 중 · 눌러서 깨우기', 'off'],
+  sleeping: ['절전 중', 'off'],
   heating: ['예열 중', 'busy'],
   preheating: ['예열 중', 'busy'],
   hotWater: ['온수 나오는 중', 'busy'],
@@ -179,4 +179,11 @@ export function toolSummary(kind, data) {
   if (kind === 'flush') return `${show('duration')} · ${show('flow')}`;
   if (kind === 'water') return `${show('targetTemperature')} · ${show('volume')}`;
   return isSteamOn(data) ? `${show('targetTemperature')} · ${show('duration')}` : '히터 꺼짐';
+}
+
+// ---- sleep screen ----
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const two = (n) => String(n).padStart(2, '0');
+export function clockText(d) {
+  return { time: `${two(d.getHours())}:${two(d.getMinutes())}`, date: `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEKDAYS[d.getDay()]}요일` };
 }

@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, TOOLS, toolSummary } from './logic.js';
+import { profileTemperature, axisMax, TOOLS, toolSummary, clockText } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -47,7 +47,7 @@ function repeat(el, fn) {
 export function mountUi(root, store, handlers = {}) {
   const $ = (id) => root.querySelector(`#${id}`);
   const el = {
-    app: root, beans: $('beans'), status: $('status'), steam: $('steam'), viz: $('viz'), settings: $('settings'),
+    app: root, beans: $('beans'), status: $('status'), power: $('power'), saver: $('saver'), viz: $('viz'), settings: $('settings'),
     profile: $('profile'), grinder: $('grinder'), phases: $('phases'), chart: $('chart'),
     go: $('go'), notice: $('notice'),
   };
@@ -82,8 +82,9 @@ export function mountUi(root, store, handlers = {}) {
     if (s.simulated) facts.push('가상 기기');
     if (s.water !== null) facts.push(`물 ${fixed(s.water, 0)}`);
     txt(el.status.querySelector('span'), facts.join(' · '));
-    txt(el.steam.querySelector('b'), s.steamOn ? '켜짐' : '꺼짐');
-    attr(el.steam, 'data-on', String(s.steamOn));
+    el.power.disabled = !(s.connected && s.machine.state === 'idle'); // sleep is offered only when nothing is running
+    const asleep = s.connected && st.sleeping;
+    if (el.saver.hidden === asleep) { el.saver.hidden = !asleep; if (asleep) tick(); }
     txt(el.viz.querySelector('b'), s.visualizerAuto === null ? '확인 안 됨' : s.visualizerAuto ? '자동 업로드' : '업로드 꺼짐');
     attr(el.viz, 'data-on', String(s.visualizerAuto === true));
 
@@ -152,6 +153,18 @@ export function mountUi(root, store, handlers = {}) {
   store.subscribe(schedule);
   globalThis.addEventListener?.('resize', schedule);
 
+  // The sleep screen: a clock that moves a little each minute so nothing burns into the display.
+  function tick() {
+    if (el.saver.hidden) return;
+    const now = new Date();
+    const { time, date } = clockText(now);
+    txt($('saver-time'), time);
+    txt($('saver-date'), date);
+    const m = now.getMinutes();
+    el.saver.style.setProperty('--dx', String(((m * 7) % 11) - 5));
+    el.saver.style.setProperty('--dy', String(((m * 3) % 7) - 3));
+  }
+
   // ---- touches ----
   const beanOf = (e) => e.target.closest?.('.bean');
   press(el.beans, {
@@ -163,11 +176,9 @@ export function mountUi(root, store, handlers = {}) {
     },
     hold: (e) => { const b = beanOf(e); if (b?.dataset.id) handlers.onBeanMenu?.(b.dataset.id); },
   });
-  press(el.status, {
-    tap: () => { if (store.status().sleeping) store.toggleSleep(); else handlers.onPower?.(); },
-    hold: () => { if (!store.status().sleeping) store.toggleSleep(); },
-  });
-  press(el.steam, { tap: () => store.toggleSteam() });
+  press(el.power, { tap: () => store.toggleSleep() });
+  press(el.saver, { tap: () => store.toggleSleep() });
+  setInterval(tick, 1000);
   press(el.viz, { tap: () => handlers.onVisualizer?.() });
   press(el.settings, { tap: () => handlers.onSettingsMenu?.(), hold: () => handlers.onSettingsMenu?.() });
   press(el.profile, { tap: () => handlers.onPickProfile?.() });

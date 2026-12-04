@@ -12,8 +12,8 @@
 <div id="app" data-ready="false" data-bg="dawn" data-glass="soft">
   <header class="top">
     <div id="beans" class="beans" aria-label="원두"></div>
-    <button id="status" class="status" type="button"><b>연결하는 중</b><span></span></button>
-    <button id="steam" class="chip glass" type="button"><small>스팀 히터</small><b>–</b></button>
+    <div id="status" class="status"><b>연결하는 중</b><span></span></div>
+    <button id="power" class="chip glass" type="button"><small>전원</small><b>절전</b></button>
     <button id="viz" class="chip glass" type="button"><small>Visualizer</small><b>–</b></button>
     <button id="settings" class="pill glass" type="button">설정</button>
   </header>
@@ -47,6 +47,26 @@
   </main>
 
   <div id="notice" class="notice" role="status" hidden></div>
+
+  <!-- Shown while the machine sleeps. The drawing is this skin's own. -->
+  <div id="saver" class="saver" hidden>
+    <div class="saver-in">
+      <svg viewBox="0 0 200 150" aria-hidden="true">
+        <rect x="52" y="8" width="96" height="34" rx="5"/>
+        <path d="M100 42v8"/>
+        <rect x="34" y="50" width="132" height="44" rx="9"/>
+        <path d="M82 94h36v9H82z"/>
+        <path d="M76 103h48l-5 9H81z"/>
+        <path d="M124 106h34"/>
+        <path d="M92 121h16v15H92z"/>
+        <path d="M30 142h140"/>
+        <path d="M48 94v48M152 94v48"/>
+      </svg>
+      <b id="saver-time"></b>
+      <span id="saver-date"></span>
+      <small>화면을 누르면 머신이 켜집니다</small>
+    </div>
+  </div>
   <div id="sheet" class="sheet" hidden></div>
 
   <!-- Profile editor. The arrangement follows the classic DE1 app's Advanced editor. -->

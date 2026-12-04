@@ -72,7 +72,7 @@ test('steam off sends 0 and remembers; on restores, defaults to 148, clamps', ()
 test('machineStatus describes each state and gates start', () => {
   const st = (o) => L.machineStatus({ connected: true, substate: 'idle', shotSeconds: 0, ...o });
   assert.deepEqual(st({ state: 'idle' }), { text: '준비됨', tone: 'ok', canStart: true, canFlush: true, sleeping: false });
-  assert.equal(st({ state: 'sleeping' }).text, '절전 중 · 눌러서 깨우기');
+  assert.equal(st({ state: 'sleeping' }).text, '절전 중');
   assert.equal(st({ state: 'sleeping' }).sleeping, true);
   assert.equal(st({ state: 'sleeping' }).canStart, false);
   assert.equal(st({ state: 'heating' }).text, '예열 중');
@@ -137,4 +137,9 @@ test('toolValue accepts a typed value inside the range of its field', () => {
   assert.equal(L.toolValue('steam', 'flow', '0.3'), null);
   assert.equal(L.toolValue('water', 'volume', '250'), 250);
   assert.equal(L.toolValue('water', 'volume', ''), null);
+});
+
+test('clockText gives the time and a Korean date for the sleep screen', () => {
+  assert.deepEqual(L.clockText(new Date(2026, 11, 4, 7, 5)), { time: '07:05', date: '12월 4일 금요일' });
+  assert.deepEqual(L.clockText(new Date(2027, 0, 3, 23, 59)), { time: '23:59', date: '1월 3일 일요일' });
 });
