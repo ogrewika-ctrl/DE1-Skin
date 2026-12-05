@@ -591,10 +591,13 @@ await scenario('the lights behind the glass drift slowly, and that can be switch
   const a = await page.locator('.sky i').first().boundingBox();
   await page.waitForTimeout(1500);
   const b = await page.locator('.sky i').first().boundingBox();
-  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 0.01, 'the light has moved');
-  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 40, 'but only slowly');
+  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1, 'the light has visibly moved');
+  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 80, 'but it does not race');
   await page.click('#settings');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 켜짐/);
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 뚜렷하게/);
+  await page.click('#sheet [data-act="motion"]');
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 은은하게/);
+  assert.equal(await moving(), true);
   await page.click('#sheet [data-act="motion"]');
   await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 꺼짐/);
   assert.equal(await moving(), false);

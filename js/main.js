@@ -41,15 +41,20 @@ const background = {
   },
 };
 // The lights of the background drift slowly. Remembered on this device only.
+const MOTIONS = [['on', '뚜렷하게'], ['calm', '은은하게'], ['off', '꺼짐']];
 const MOTION_KEY = 'de1-glass-motion';
 const motion = {
-  name: () => (root.dataset.motion === 'off' ? '꺼짐' : '켜짐'),
+  name: () => MOTIONS.find(([id]) => id === root.dataset.motion)?.[1] ?? '',
   next() {
-    root.dataset.motion = root.dataset.motion === 'off' ? 'on' : 'off';
+    const at = MOTIONS.findIndex(([id]) => id === root.dataset.motion);
+    root.dataset.motion = MOTIONS[(at + 1) % MOTIONS.length][0];
     try { localStorage.setItem(MOTION_KEY, root.dataset.motion); } catch { /* private mode: not remembered */ }
   },
 };
-try { if (localStorage.getItem(MOTION_KEY) === 'off') root.dataset.motion = 'off'; } catch { /* keep the default */ }
+try {
+  const savedMotion = localStorage.getItem(MOTION_KEY);
+  if (MOTIONS.some(([id]) => id === savedMotion)) root.dataset.motion = savedMotion;
+} catch { /* keep the default */ }
 // How strongly the panels look like glass. Remembered on this device only.
 const GLASSES = [['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
 const GLASS_KEY = 'de1-glass-glass';
