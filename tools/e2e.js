@@ -267,14 +267,32 @@ await scenario('the chart shows the profile until a shot is pulled, and the goal
 });
 
 await scenario('the glass look can be changed and is remembered', {}, async ({ page }) => {
-  assert.equal(await page.getAttribute('#app', 'data-glass'), 'soft');
+  assert.equal(await page.getAttribute('#app', 'data-glass'), 'liquid');
   await page.click('#settings');
+  await expectText(page, '#sheet [data-act="glass"]', /리퀴드 글라스/);
   await page.click('#sheet [data-act="glass"]');
-  assert.equal(await page.getAttribute('#app', 'data-glass'), 'clear');
-  await expectText(page, '#sheet [data-act="glass"]', /선명한 유리/);
+  assert.equal(await page.getAttribute('#app', 'data-glass'), 'soft');
+  await expectText(page, '#sheet [data-act="glass"]', /기본/);
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.getAttribute('#app', 'data-glass'), 'clear');
+  assert.equal(await page.getAttribute('#app', 'data-glass'), 'soft');
+});
+
+await scenario('liquid glass lights every panel from the top left, and leaves the chart nearly plain', {}, async ({ page }) => {
+  const rim = (sel) => page.locator(sel).first().evaluate((n) => getComputedStyle(n, '::before').backgroundImage);
+  // one directional rim shared by cards, buttons and the chart: brightest towards the top left
+  for (const sel of ['.read', '.step', '.pick', '.bean', '.tool', '#go', '.chart']) assert.match(await rim(sel), /^linear-gradient\(1[2-5]\ddeg/, sel);
+  const alpha = (sel, name) => page.locator(sel).first().evaluate((n, v) => parseFloat(getComputedStyle(n).getPropertyValue(v)), name);
+  // buttons catch a little more light than read-only cards, the chart far less
+  assert.ok(await alpha('.tool', '--lg-rim-hi') > await alpha('.read', '--lg-rim-hi'));
+  assert.ok(await alpha('.chart', '--lg-rim-hi') < await alpha('.read', '--lg-rim-hi') * 0.6);
+  assert.ok(await alpha('.chart', '--lg-sheen') < await alpha('.read', '--lg-sheen') * 0.5);
+  // nothing glows or bends on the numbers
+  assert.equal(await page.locator('.read b').first().evaluate((n) => getComputedStyle(n).textShadow), 'none');
+  // the older looks keep their plain edge
+  await page.click('#settings');
+  await page.click('#sheet [data-act="glass"]');
+  assert.equal(await page.locator('.read').first().evaluate((n) => getComputedStyle(n, '::before').content), 'none');
 });
 
 await scenario('with group-head buttons the screen points to them', { ghc: true }, async ({ page, mock }) => {

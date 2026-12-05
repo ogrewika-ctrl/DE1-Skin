@@ -66,8 +66,9 @@ const fx = {
 };
 try { if (localStorage.getItem(FX_KEY) === 'off') root.dataset.fx = 'off'; } catch { /* keep the default */ }
 // How strongly the panels look like glass. Remembered on this device only.
-const GLASSES = [['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
-const GLASS_KEY = 'de1-glass-glass';
+const GLASSES = [['liquid', '리퀴드 글라스'], ['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
+// the key was renamed when "liquid" became the default look, so everyone sees it once
+const GLASS_KEY = 'de1-glass-look';
 const glass = {
   name: () => GLASSES.find(([id]) => id === root.dataset.glass)?.[1] ?? '',
   next() {

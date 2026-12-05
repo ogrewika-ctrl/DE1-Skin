@@ -1,0 +1,67 @@
+/* Liquid glass: thin optical glass lit by one light from the top left.
+   This is the look named "liquid" in the settings menu; the older looks in skin.css are untouched.
+
+   Every glass surface is drawn by the same three layers, tuned only through the --lg-* values:
+     1. the pane   : what is behind shows through (blur), with a light that fades from the lit corner
+     2. the depth  : soft inner light along the top, a cool glint and a little shade along the bottom
+     3. the rim    : a hairline that is bright towards the light and dim away from it (::before)
+   All three are still pictures: nothing here is redrawn while the chart or the background moves. */
+#app[data-glass="liquid"] {
+  --lg-angle: 135deg;        /* where the light comes from (135deg = top left) */
+  --lg-blur: 20px;           /* how much the background is blurred behind the glass */
+  --lg-tint: .055;           /* how milky the pane is (0 = perfectly clear) */
+  --lg-sheen: .17;           /* light inside the pane near the lit corner */
+  --lg-glint: .07;           /* cool light refracted into the far corner */
+  --lg-rim-hi: .62;          /* rim brightness towards the light */
+  --lg-rim-lo: .26;          /* rim brightness away from the light */
+  --lg-rim-w: 1px;           /* rim thickness */
+  --lg-shade: .14;           /* inner shade that gives the pane its thickness */
+  --lg-drop: .26;            /* shadow under the pane */
+  --glass-fill: rgba(255, 255, 255, var(--lg-tint));
+  --glass-fill-strong: rgba(255, 255, 255, .26);
+  --glass-edge: rgba(255, 255, 255, .07);
+  --chart-fill: rgba(5, 9, 18, .52);
+}
+/* things you press are a touch more glassy than things you only read */
+#app[data-glass="liquid"] :is(button.glass, .bean, .go, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn) { --lg-sheen: .2; --lg-rim-hi: .78; --lg-rim-lo: .34; --lg-shade: .18; }
+/* the chart is an instrument: hardly any glass at all, and no blur behind it */
+#app[data-glass="liquid"] :is(.chart, .ed-graph) { --lg-sheen: .03; --lg-glint: .015; --lg-rim-hi: .3; --lg-rim-lo: .12; --lg-shade: .05; }
+
+#app[data-glass="liquid"] :is(.glass, .bean, .ph, .chart, .ed-graph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn) {
+  position: relative;
+  background-image:
+    radial-gradient(130% 110% at 0% 0%, rgba(255, 255, 255, var(--lg-sheen)) 0%, rgba(255, 255, 255, calc(var(--lg-sheen) * .28)) 34%, rgba(255, 255, 255, 0) 62%),
+    radial-gradient(90% 80% at 100% 100%, rgba(150, 195, 255, var(--lg-glint)) 0%, rgba(150, 195, 255, 0) 60%);
+  box-shadow:
+    inset 0 calc(var(--u) * .7) calc(var(--u) * 1.1) calc(var(--u) * -.75) rgba(255, 255, 255, calc(var(--lg-sheen) * 1.5)),
+    inset 0 calc(var(--u) * -.7) calc(var(--u) * 1.1) calc(var(--u) * -.7) rgba(150, 195, 255, calc(var(--lg-glint) * 2.2)),
+    inset calc(var(--u) * -.25) calc(var(--u) * -.35) calc(var(--u) * .9) rgba(0, 6, 22, var(--lg-shade)),
+    0 calc(var(--u) * .7) calc(var(--u) * 1.9) rgba(0, 4, 16, var(--lg-drop)), 0 1px 1px rgba(0, 0, 0, .18);
+}
+#app[data-glass="liquid"] :is(.glass, .bean, .ph, .panel) {
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(135%) brightness(1.04); backdrop-filter: blur(var(--lg-blur)) saturate(135%) brightness(1.04);
+}
+#app[data-glass="liquid"] .panel { -webkit-backdrop-filter: blur(calc(var(--lg-blur) * 1.6)) saturate(165%); backdrop-filter: blur(calc(var(--lg-blur) * 1.6)) saturate(165%); }
+
+/* the rim: one gradient hairline, cut out so only the edge remains */
+#app[data-glass="liquid"] :is(.glass, .bean, .ph, .chart, .ed-graph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn)::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: var(--lg-rim-w); pointer-events: none;
+  background: linear-gradient(var(--lg-angle),
+    rgba(255, 255, 255, var(--lg-rim-hi)) 0%, rgba(255, 255, 255, calc(var(--lg-rim-hi) * .42)) 20%, rgba(255, 255, 255, .06) 48%,
+    rgba(175, 208, 255, calc(var(--lg-rim-lo) * .45)) 76%, rgba(175, 208, 255, var(--lg-rim-lo)) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* chosen and pressed */
+#app[data-glass="liquid"] :is(.bean.on, .ph.now) { --lg-sheen: .26; --lg-rim-hi: .95; --lg-rim-lo: .5; border-color: rgba(255, 255, 255, .16); }
+#app[data-glass="liquid"] :is(button.glass, .bean, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn):active { --lg-sheen: .09; --lg-shade: .3; --lg-drop: .12; }
+#app[data-glass="liquid"] .step button { background-color: rgba(255, 255, 255, .045); border-top-color: rgba(255, 255, 255, .11); }
+#app[data-glass="liquid"] .step .minus { border-right-color: rgba(255, 255, 255, .11); }
+#app[data-glass="liquid"] .step button:active { background-color: rgba(255, 255, 255, .2); }
+
+/* start is clear bright glass; stop is a thin pane of coral glass, not a jewel */
+#app[data-glass="liquid"] .go { --lg-sheen: .5; --lg-glint: 0; --lg-rim-hi: 1; --lg-rim-lo: .55; --lg-shade: .1; background-color: rgba(238, 244, 255, .8); border-color: rgba(255, 255, 255, .2); }
+#app[data-glass="liquid"] .go:active { --lg-shade: .26; }
+#app[data-glass="liquid"] .go[data-running="true"] { --lg-sheen: .24; --lg-rim-hi: .85; --lg-rim-lo: .4; --lg-shade: .2; background-color: rgba(236, 104, 88, .88); border-color: rgba(255, 190, 178, .25); }
+#app[data-glass="liquid"] .tool[data-running="true"] { background-color: rgba(236, 104, 88, .5); border-color: rgba(255, 190, 178, .25); }
