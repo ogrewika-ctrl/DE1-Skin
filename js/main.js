@@ -40,6 +40,16 @@ const background = {
     try { localStorage.setItem(BG_KEY, root.dataset.bg); } catch { /* private mode: not remembered */ }
   },
 };
+// The lights of the background drift slowly. Remembered on this device only.
+const MOTION_KEY = 'de1-glass-motion';
+const motion = {
+  name: () => (root.dataset.motion === 'off' ? '꺼짐' : '켜짐'),
+  next() {
+    root.dataset.motion = root.dataset.motion === 'off' ? 'on' : 'off';
+    try { localStorage.setItem(MOTION_KEY, root.dataset.motion); } catch { /* private mode: not remembered */ }
+  },
+};
+try { if (localStorage.getItem(MOTION_KEY) === 'off') root.dataset.motion = 'off'; } catch { /* keep the default */ }
 // How strongly the panels look like glass. Remembered on this device only.
 const GLASSES = [['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
 const GLASS_KEY = 'de1-glass-glass';
@@ -62,7 +72,7 @@ try {
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, onEditProfile: editor.open, pad });
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, onEditProfile: editor.open, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,

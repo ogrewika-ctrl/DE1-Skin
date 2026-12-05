@@ -3,7 +3,7 @@ import { ROAST_LEVELS, profileTemperature, TOOLS, toolText, isSteamOn, chargingT
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, onEditProfile, pad }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, onEditProfile, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -143,14 +143,15 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       store.state.charging === null ? '' : item(`태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`, 'data-act="charging"')}${
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
-      store.state.simulated === null ? '' : item(store.state.simulated ? '가상 머신·저울 끄기' : '가상 머신·저울 켜기 (머신 없이 시험)', 'data-act="simulate"')}${
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
+      item(`배경 움직임: ${motion.name()} (눌러서 바꾸기)`, 'data-act="motion"')}${
       item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
       if (act === 'glass') { glass.next(); e.target.closest('.item').textContent = `유리 느낌: ${glass.name()} (눌러서 바꾸기)`; return; }
+      if (act === 'motion') { motion.next(); e.target.closest('.item').textContent = `배경 움직임: ${motion.name()} (눌러서 바꾸기)`; return; }
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }
       if (act === 'visualizer') return visualizerForm();
@@ -162,7 +163,6 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
         });
       }
       if (act === 'scale') { close(); store.connectScale(); return; }
-      if (act === 'simulate') { close(); store.toggleSimulation(); return; }
       if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
         panel.querySelector('#menu-note').textContent = OUTSIDE;
       }

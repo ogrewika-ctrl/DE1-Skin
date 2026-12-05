@@ -160,21 +160,32 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 
 /* ---- backgrounds behind the glass (chosen in the settings menu) ----
    Glass reads best over large, soft changes in brightness within one colour family. */
-#app[data-bg="dawn"] { --bg:
-  radial-gradient(46vw 38vw at 62% 36%, rgba(170, 190, 225, .16) 0%, transparent 70%),
-  radial-gradient(70vw 60vw at 12% 0%, #3d5e9e 0%, transparent 65%),
-  radial-gradient(60vw 60vw at 100% 100%, #1f4a78 0%, transparent 62%),
-  #0a0f1a; }
-#app[data-bg="espresso"] { --bg:
-  radial-gradient(46vw 38vw at 64% 34%, rgba(255, 205, 150, .12) 0%, transparent 70%),
-  radial-gradient(70vw 60vw at 10% 0%, #93521f 0%, transparent 64%),
-  radial-gradient(60vw 60vw at 100% 100%, #4d2714 0%, transparent 62%),
-  #0f0a07; }
-#app[data-bg="aurora"] { --bg:
-  radial-gradient(62vw 52vw at 10% 6%, #7a4a26 0%, transparent 62%),
-  radial-gradient(56vw 56vw at 94% 18%, #254c7a 0%, transparent 64%),
-  radial-gradient(72vw 60vw at 58% 112%, #582846 0%, transparent 62%),
-  #0c111b; }
+/* Each light is its own soft ellipse so it can wander by itself; moving it is a transform only, nothing is repainted. */
+#app { isolation: isolate; }
+.sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.sky i { position: absolute; left: calc(var(--x) - var(--w)); top: calc(var(--y) - var(--h)); width: calc(var(--w) * 2); height: calc(var(--h) * 2);
+  background: radial-gradient(closest-side, var(--c) 0%, transparent var(--fade, 64%)); will-change: transform; }
+#app[data-bg="dawn"] { --bg: #0a0f1a; }
+#app[data-bg="dawn"] .sky i:nth-child(1) { --w: 70vw; --h: 60vw; --x: 12%; --y: 0%; --c: #3d5e9e; --fade: 65%; }
+#app[data-bg="dawn"] .sky i:nth-child(2) { --w: 60vw; --h: 60vw; --x: 100%; --y: 100%; --c: #1f4a78; --fade: 62%; }
+#app[data-bg="dawn"] .sky i:nth-child(3) { --w: 46vw; --h: 38vw; --x: 62%; --y: 36%; --c: rgba(170, 190, 225, .16); --fade: 70%; }
+#app[data-bg="espresso"] { --bg: #0f0a07; }
+#app[data-bg="espresso"] .sky i:nth-child(1) { --w: 70vw; --h: 60vw; --x: 10%; --y: 0%; --c: #93521f; }
+#app[data-bg="espresso"] .sky i:nth-child(2) { --w: 60vw; --h: 60vw; --x: 100%; --y: 100%; --c: #4d2714; --fade: 62%; }
+#app[data-bg="espresso"] .sky i:nth-child(3) { --w: 46vw; --h: 38vw; --x: 64%; --y: 34%; --c: rgba(255, 205, 150, .12); --fade: 70%; }
+#app[data-bg="aurora"] { --bg: #0c111b; }
+#app[data-bg="aurora"] .sky i:nth-child(1) { --w: 62vw; --h: 52vw; --x: 10%; --y: 6%; --c: #7a4a26; --fade: 62%; }
+#app[data-bg="aurora"] .sky i:nth-child(2) { --w: 56vw; --h: 56vw; --x: 94%; --y: 18%; --c: #254c7a; }
+#app[data-bg="aurora"] .sky i:nth-child(3) { --w: 72vw; --h: 60vw; --x: 58%; --y: 112%; --c: #582846; --fade: 62%; }
+#app[data-bg="plain"] .sky { display: none; }
+@keyframes drift-a { 0% { transform: translate3d(0, 0, 0); } 33% { transform: translate3d(9vw, 5vw, 0); } 66% { transform: translate3d(3vw, 11vw, 0); } 100% { transform: translate3d(-5vw, 4vw, 0); } }
+@keyframes drift-b { 0% { transform: translate3d(0, 0, 0); } 30% { transform: translate3d(-10vw, -4vw, 0); } 65% { transform: translate3d(-4vw, -12vw, 0); } 100% { transform: translate3d(5vw, -5vw, 0); } }
+@keyframes drift-c { 0% { transform: translate3d(0, 0, 0) scale(1); } 35% { transform: translate3d(-12vw, 6vw, 0) scale(1.12); } 70% { transform: translate3d(8vw, -5vw, 0) scale(.94); } 100% { transform: translate3d(12vw, 7vw, 0) scale(1.06); } }
+@media (prefers-reduced-motion: no-preference) {
+  #app[data-motion="on"] .sky i:nth-child(1) { animation: drift-a 53s ease-in-out infinite alternate; }
+  #app[data-motion="on"] .sky i:nth-child(2) { animation: drift-b 67s ease-in-out infinite alternate; }
+  #app[data-motion="on"] .sky i:nth-child(3) { animation: drift-c 41s ease-in-out infinite alternate; }
+}
 #app[data-bg="plain"] { --bg: linear-gradient(160deg, #1f2a44 0%, #090d15 100%); }
 
 .panel .btn:disabled { opacity: .5; }

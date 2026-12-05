@@ -359,21 +359,6 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     await sendWorkflow({ steamSettings: next });
   }
 
-  // Decaid's simulated machine and scale, for trying the skin without hardware.
-  const SIMULATED = ['machine', 'scale'];
-  async function toggleSimulation() {
-    if (state.simulated === null) return;
-    const on = !state.simulated;
-    try {
-      const current = await api.get('/settings');
-      const others = (current?.simulatedDevices ?? []).filter((d) => !SIMULATED.includes(d));
-      await api.post('/settings', { simulatedDevices: on ? [...others, ...SIMULATED] : others });
-      state.simulated = on;
-      if (on) api.get('/devices/scan').catch(() => {});
-      notify(on ? '가상 머신·저울을 켰습니다. 연결까지 몇 초 걸립니다.' : '가상 기기를 껐습니다. Decaid를 다시 켜면 반영됩니다.');
-    } catch { notify('가상 기기 설정을 바꾸지 못했습니다.'); }
-  }
-
   // Ask Decaid to look for a scale. The scan itself answers before the scale reports in, so wait a little for it.
   let scaleSearch = null;
   function connectScale({ waitMs = 4000 } = {}) {
@@ -605,7 +590,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, toggleSimulation, connectScale, say, nextCharging, calibrateTank, resetTank,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, nextCharging, calibrateTank, resetTank,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

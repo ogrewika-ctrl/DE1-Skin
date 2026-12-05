@@ -353,19 +353,6 @@ test('the settings screen is offered only when its plugin is loaded', async (t) 
   assert.equal(b.store.state.settingsUi, true);
 });
 
-test('toggleSimulation switches the simulated machine and scale on and off', async (t) => {
-  const { store, mock } = await setup(t);
-  assert.equal(store.state.simulated, false);
-  mock.state.settings.simulatedDevices = ['sensor'];
-  await store.toggleSimulation();
-  assert.equal(store.state.simulated, true);
-  assert.deepEqual([...mock.state.settings.simulatedDevices].sort(), ['machine', 'scale', 'sensor']);
-  await until(() => mock.state.scans === 1);
-  await store.toggleSimulation();
-  assert.equal(store.state.simulated, false);
-  assert.deepEqual(mock.state.settings.simulatedDevices, ['sensor']);
-});
-
 // ---- profile editor ----
 const edited = (store, change) => { const p = structuredClone(store.state.workflow.profile); change(p); return p; };
 

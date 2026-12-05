@@ -565,13 +565,29 @@ await scenario('a long profile list scrolls inside the screen and can be searche
   await expectText(page, '#profile b', 'Extra Profile 07');
 });
 
-await scenario('the menu switches the simulated machine on', {}, async ({ page, mock }) => {
+await scenario('the menu no longer offers the simulated machine and scale', {}, async ({ page }) => {
   await page.click('#settings');
-  await expectText(page, '#sheet [data-act="simulate"]', /가상 머신.*켜기/);
-  await page.click('#sheet [data-act="simulate"]');
-  await until(() => mock.state.settings.simulatedDevices.includes('machine'), 'simulation enabled');
-  await expectText(page, '#notice', /가상/);
-  await expectText(page, '#status span', /가상/);
+  await page.waitForSelector('#sheet [data-act="background"]');
+  assert.equal(await page.locator('#sheet [data-act="simulate"]').count(), 0);
+});
+
+await scenario('the lights behind the glass drift slowly, and that can be switched off and is remembered', {}, async ({ page }) => {
+  const moving = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName !== 'none' && getComputedStyle(n).animationPlayState === 'running');
+  assert.equal(await page.locator('.sky i').count(), 3);
+  assert.equal(await moving(), true);
+  const a = await page.locator('.sky i').first().boundingBox();
+  await page.waitForTimeout(1500);
+  const b = await page.locator('.sky i').first().boundingBox();
+  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 0.01, 'the light has moved');
+  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 40, 'but only slowly');
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 켜짐/);
+  await page.click('#sheet [data-act="motion"]');
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 꺼짐/);
+  assert.equal(await moving(), false);
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  assert.equal(await moving(), false);
 });
 
 await scenario('a grinder step can be a decimal, typed with a dot or a comma', {}, async ({ page, mock }) => {
@@ -687,7 +703,7 @@ await scenario('the background can be changed and is remembered', {}, async ({ p
   await page.click('#sheet [data-act="background"]');
   const second = await page.getAttribute('#app', 'data-bg');
   assert.notEqual(second, first);
-  const image = await page.locator('#app').evaluate((n) => getComputedStyle(n).backgroundImage);
+  const image = await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).backgroundImage);
   assert.ok(image.includes('gradient'), 'the new background is drawn');
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
