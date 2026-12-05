@@ -51,9 +51,10 @@ export function drawChart(canvas, { series, boundaries, axisMax, fill = false, l
     points.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
     const last = points[points.length - 1];
     if (wash) {
-      // the space under the line is filled like liquid: strongest at the top, thinner but still there at the bottom
-      const shade = ctx.createLinearGradient(0, top, 0, h - bottom);
-      shade.addColorStop(0, wash); shade.addColorStop(1, wash.replace(/[\d.]+\)$/, (a) => `${(parseFloat(a) * 0.3).toFixed(3)})`));
+      // the space under the line is filled like liquid: strongest at the line's own peak, thinning out towards the bottom
+      const peak = Math.min(...points.map((d) => map(d[key])));
+      const shade = ctx.createLinearGradient(0, peak, 0, h - bottom);
+      shade.addColorStop(0, wash); shade.addColorStop(1, wash.replace(/[\d.]+\)$/, (a) => `${(parseFloat(a) * 0.08).toFixed(3)})`));
       ctx.save(); ctx.lineTo(x(last.t), h - bottom); ctx.lineTo(x(points[0].t), h - bottom); ctx.closePath(); ctx.fillStyle = shade; ctx.fill(); ctx.restore();
       ctx.beginPath();
       points.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
@@ -66,9 +67,9 @@ export function drawChart(canvas, { series, boundaries, axisMax, fill = false, l
   };
   const clamp = (v) => y(Math.min(10, Math.max(0, v)));
   line('temp', COLORS.temp, 1.8, yTemp);
-  line('p', COLORS.pressure, 2.6, clamp, fill ? 'rgba(134,242,174,.42)' : null);
+  line('p', COLORS.pressure, 2.6, clamp, fill ? 'rgba(134,242,174,.3)' : null);
   line('f', COLORS.flow, 2.6, clamp);
-  line('wf', COLORS.weight, 2.6, clamp, fill ? 'rgba(214,150,84,.72)' : null);
+  line('wf', COLORS.weight, 2.6, clamp, fill ? 'rgba(214,150,84,.32)' : null);
 }
 
 // Profile preview for the editor: the goals of each step over time (pressure, flow on 0–12; temperature as °C / 10).
