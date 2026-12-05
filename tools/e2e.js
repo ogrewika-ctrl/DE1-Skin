@@ -296,6 +296,9 @@ await scenario('liquid glass lights every panel from the top left, and leaves th
 });
 
 await scenario('the moving lights cost nothing extra: no panel is blurred over them and nothing is restyled while idle', {}, async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('de1-glass-motion', 'on'));
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
   // blurring what is behind a panel is redone every frame the background moves; the lights are soft already, so it is left out
   for (const sel of ['.read', '.step', '.pick', '.bean', '.ph', '.tool', '.pill', '.chart']) {
     assert.equal(await page.locator(sel).first().evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none', sel);
@@ -686,27 +689,27 @@ await scenario('the menu no longer offers the simulated machine and scale', {}, 
   assert.equal(await page.locator('#sheet [data-act="simulate"]').count(), 0);
 });
 
-await scenario('the lights behind the glass drift slowly, and that can be switched off and is remembered', {}, async ({ page }) => {
+await scenario('the lights behind the glass stand still unless asked; switched on they drift, and that is remembered', {}, async ({ page }) => {
   const moving = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName !== 'none' && getComputedStyle(n).animationPlayState === 'running');
   assert.equal(await page.locator('.sky i').count(), 3);
+  // off to begin with: inside the Decaid app a screen that keeps moving makes touches slow to answer
+  assert.equal(await moving(), false);
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 꺼짐/);
+  await page.click('#sheet [data-act="motion"]');
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 은은하게/);
+  // animated, though it holds still while the menu is open
+  assert.notEqual(await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName), 'none');
+  await page.click('#sheet [data-act="motion"]');
+  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 뚜렷하게/);
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
   assert.equal(await moving(), true);
   const a = await page.locator('.sky i').first().boundingBox();
   await page.waitForTimeout(1500);
   const b = await page.locator('.sky i').first().boundingBox();
   assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1, 'the light has visibly moved');
   assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 80, 'but it does not race');
-  await page.click('#settings');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 뚜렷하게/);
-  await page.click('#sheet [data-act="motion"]');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 은은하게/);
-  // still animated, though it holds still while the menu is open
-  assert.notEqual(await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName), 'none');
-  await page.click('#sheet [data-act="motion"]');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 꺼짐/);
-  assert.equal(await moving(), false);
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await moving(), false);
 });
 
 await scenario('a grinder step can be a decimal, typed with a dot or a comma', {}, async ({ page, mock }) => {

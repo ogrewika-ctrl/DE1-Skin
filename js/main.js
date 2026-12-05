@@ -40,8 +40,9 @@ const background = {
     try { localStorage.setItem(BG_KEY, root.dataset.bg); } catch { /* private mode: not remembered */ }
   },
 };
-// The lights of the background drift slowly. Remembered on this device only.
-const MOTIONS = [['on', '뚜렷하게'], ['calm', '은은하게'], ['off', '꺼짐']];
+// The lights of the background can drift. Off unless asked: inside the Decaid app a screen that keeps moving
+// makes touches slow to answer. Remembered on this device only.
+const MOTIONS = [['off', '꺼짐'], ['calm', '은은하게'], ['on', '뚜렷하게']];
 const MOTION_KEY = 'de1-glass-motion';
 const motion = {
   name: () => MOTIONS.find(([id]) => id === root.dataset.motion)?.[1] ?? '',
