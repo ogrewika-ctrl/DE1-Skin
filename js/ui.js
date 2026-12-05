@@ -133,7 +133,8 @@ export function mountUi(root, store, handlers = {}) {
     // the lights behind the glass answer the shot
     const fx = el.app.dataset.fx !== 'off';
     const glow = fx ? shotGlow(s.machine.pressure, running) : 0;
-    el.app.style.setProperty('--glow', String(glow));
+    // written only when it changes: a custom property on the root restyles the whole screen
+    if (glow !== shownGlow) { shownGlow = glow; el.app.style.setProperty('--glow', String(glow)); }
     attr(el.app, 'data-lit', String(glow > 0));
     const rate = fx ? driftRate(s.machine.flow, running) : 1;
     if (Math.abs(rate - skyRate) > 0.05) {
@@ -167,6 +168,7 @@ export function mountUi(root, store, handlers = {}) {
   // from the sample before last to the last one, so the line and the shrinking time axis move without jumps.
   let shownCount = 0;
   let skyRate = 1;
+  let shownGlow = null;
   let arrivedAt = 0;
   let gliding = false;
   const now = () => globalThis.performance?.now?.() ?? Date.now();

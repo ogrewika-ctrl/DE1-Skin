@@ -45,11 +45,16 @@ b { font-weight: 600; }
 }
 
 .glass, .bean, .ph {
+  /* No blur of what is behind: over the moving lights it would be redone every frame for every panel,
+     and the lights are soft already. Only dialogs, which lie over the whole screen, are blurred glass. */
   background: var(--glass-fill); border: 1px solid var(--glass-edge); border-radius: var(--r);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%); backdrop-filter: blur(var(--glass-blur)) saturate(170%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -1px 0 rgba(255, 255, 255, .08), 0 calc(var(--u) * .6) calc(var(--u) * 1.8) rgba(0, 0, 0, .20);
 }
 button.glass:active, .bean:active, .step button:active { background: var(--glass-fill-strong); }
+/* a press shows at once (no easing in) and the button gives a little; letting go eases back */
+button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:active { transform: scale(.97); transition: none; }
+.step button:active { transition: none; }
+.go:active { filter: brightness(1.12); }
 
 /* ---- top row ---- */
 .top { display: flex; align-items: stretch; gap: var(--u); min-width: 0; }
@@ -158,7 +163,7 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 .panel .btn.primary { background: rgba(255, 255, 255, .88); color: #1b2230; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .go, .bean, .ph, .chip, .step button { transition: background-color .15s; }
+  .go, .bean, .ph, .chip, .step button, button.glass { transition: background-color .15s, transform .15s; }
 }
 
 .hint { margin: 0; color: var(--dim); font-size: calc(var(--u) * 1.15); line-height: 1.4; }
@@ -196,6 +201,8 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
   #app:not([data-motion="off"]) .sky i:nth-child(2) { animation: drift-b calc(67s / var(--rate)) ease-in-out infinite alternate; }
   #app:not([data-motion="off"]) .sky i:nth-child(3) { animation: drift-c calc(41s / var(--rate)) ease-in-out infinite alternate; }
 }
+/* a dialog is blurred glass over the whole screen: the lights hold still under it, so it is blurred once */
+#app:has(.sheet:not([hidden]), .pad:not([hidden]), .editor:not([hidden]), .saver:not([hidden])) .sky i { animation-play-state: paused !important; }
 #app[data-bg="plain"] { --bg: linear-gradient(160deg, #1f2a44 0%, #090d15 100%); }
 
 .panel .btn:disabled { opacity: .5; }
@@ -295,21 +302,18 @@ button.glass:active, .bean:active, .step button:active { background: var(--glass
 #app[data-glass="clear"] { --glass-fill: rgba(255, 255, 255, .07); --glass-edge: rgba(255, 255, 255, .5); --chart-fill: rgba(12, 16, 26, .22); }
 #app[data-glass="clear"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
   background-image: linear-gradient(135deg, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .07) 32%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .13) 100%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * .7)) saturate(200%) brightness(1.08); backdrop-filter: blur(calc(var(--glass-blur) * .7)) saturate(200%) brightness(1.08);
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), inset 1px 0 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(255, 255, 255, .22), 0 calc(var(--u) * .8) calc(var(--u) * 2.2) rgba(0, 0, 0, .28);
 }
 /* thick: a heavy slab with a lit top edge, a glow along the bottom and a deep shadow */
 #app[data-glass="thick"] { --glass-fill: rgba(255, 255, 255, .15); --glass-edge: rgba(255, 255, 255, .42); }
 #app[data-glass="thick"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .03) 26%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(210%) brightness(1.1); backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(210%) brightness(1.1);
   box-shadow: inset 0 2px 1px rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .10), inset 0 calc(var(--u) * -.9) calc(var(--u) * 1.4) rgba(255, 255, 255, .10), inset 0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(255, 255, 255, .05),
               0 calc(var(--u) * 1.2) calc(var(--u) * 3) rgba(0, 0, 0, .42), 0 1px 0 rgba(0, 0, 0, .25);
 }
 /* frost: milky, strongly blurred glass */
 #app[data-glass="frost"] { --glass-fill: rgba(255, 255, 255, .24); --glass-fill-strong: rgba(255, 255, 255, .46); --glass-edge: rgba(255, 255, 255, .5); --chart-fill: rgba(20, 26, 40, .42); }
 #app[data-glass="frost"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 2)) saturate(140%); backdrop-filter: blur(calc(var(--glass-blur) * 2)) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(255, 255, 255, .15), 0 calc(var(--u) * .8) calc(var(--u) * 2.2) rgba(0, 0, 0, .22);
 }
 /* the chart keeps a dark base under its sheen so the lines stay readable */

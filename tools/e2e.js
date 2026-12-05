@@ -295,6 +295,40 @@ await scenario('liquid glass lights every panel from the top left, and leaves th
   assert.equal(await page.locator('.read').first().evaluate((n) => getComputedStyle(n, '::before').content), 'none');
 });
 
+await scenario('the moving lights cost nothing extra: no panel is blurred over them and nothing is restyled while idle', {}, async ({ page }) => {
+  // blurring what is behind a panel is redone every frame the background moves; the lights are soft already, so it is left out
+  for (const sel of ['.read', '.step', '.pick', '.bean', '.ph', '.tool', '.pill', '.chart']) {
+    assert.equal(await page.locator(sel).first().evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none', sel);
+  }
+  // an idle screen leaves the page's styles alone
+  const writes = await page.locator('#app').evaluate((n) => new Promise((done) => {
+    let count = 0;
+    const seen = new MutationObserver((list) => { count += list.length; });
+    seen.observe(n, { attributes: true });
+    setTimeout(() => { seen.disconnect(); done(count); }, 1500);
+  }));
+  assert.equal(writes, 0);
+  // a dialog is blurred glass over everything, so the lights hold still while one is open
+  const state = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationPlayState);
+  assert.equal(await state(), 'running');
+  await page.click('#settings');
+  assert.equal(await state(), 'paused');
+});
+
+await scenario('pressing a button shows at once', {}, async ({ page }) => {
+  for (const sel of ['#settings', '.pick', '.tool', '.step .plus', '#go']) {
+    const box = await page.locator(sel).first().boundingBox();
+    const look = () => page.locator(sel).first().evaluate((n) => { const c = getComputedStyle(n); return `${c.backgroundColor}|${c.transform}|${c.filter}`; });
+    const before = await look();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    const held = await look();
+    await page.mouse.move(2, 2);   // slide off before letting go, so nothing is triggered
+    await page.mouse.up();
+    assert.notEqual(held, before, sel);
+  }
+});
+
 await scenario('with group-head buttons the screen points to them', { ghc: true }, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   await expectText(page, '#go', '그룹헤드 버튼으로 시작');
@@ -649,7 +683,8 @@ await scenario('the lights behind the glass drift slowly, and that can be switch
   await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 뚜렷하게/);
   await page.click('#sheet [data-act="motion"]');
   await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 은은하게/);
-  assert.equal(await moving(), true);
+  // still animated, though it holds still while the menu is open
+  assert.notEqual(await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName), 'none');
   await page.click('#sheet [data-act="motion"]');
   await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 꺼짐/);
   assert.equal(await moving(), false);
