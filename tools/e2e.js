@@ -308,6 +308,15 @@ await scenario('the moving lights cost nothing extra: no panel is blurred over t
     setTimeout(() => { seen.disconnect(); done(count); }, 1500);
   }));
   assert.equal(writes, 0);
+  // each light is painted as a small picture and stretched by the graphics chip: a full-size one is several screens
+  // large, too big to keep ready, so it would be painted again as it moves
+  const light = await page.locator('.sky i').first().evaluate((n) => {
+    const own = n.offsetWidth * n.offsetHeight, c = getComputedStyle(n, '::before');
+    return { share: own / (innerWidth * innerHeight), stretch: new DOMMatrix(c.transform).a, covers: n.offsetWidth * new DOMMatrix(c.transform).a / innerWidth };
+  });
+  assert.ok(light.share < 0.05, `a light paints ${light.share} of a screen`);
+  assert.ok(light.stretch >= 6, `stretched ${light.stretch} times`);
+  assert.ok(light.covers > 1, 'and still spreads wider than the screen');
   // a dialog is blurred glass over everything, so the lights hold still while one is open
   const state = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationPlayState);
   assert.equal(await state(), 'running');
@@ -806,7 +815,7 @@ await scenario('the background can be changed and is remembered', {}, async ({ p
   await page.click('#sheet [data-act="background"]');
   const second = await page.getAttribute('#app', 'data-bg');
   assert.notEqual(second, first);
-  const image = await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).backgroundImage);
+  const image = await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n, '::before').backgroundImage);
   assert.ok(image.includes('gradient'), 'the new background is drawn');
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');

@@ -175,8 +175,11 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 /* Each light is its own soft ellipse so it can wander by itself; moving it is a transform only, nothing is repainted. */
 #app { isolation: isolate; }
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.sky i { position: absolute; left: calc(var(--x) - var(--w)); top: calc(var(--y) - var(--h)); width: calc(var(--w) * 2); height: calc(var(--h) * 2);
-  background: radial-gradient(closest-side, var(--c) 0%, transparent var(--fade, 64%)); will-change: transform; }
+/* Each light is painted once as a small picture (1/8 size) and stretched by the graphics chip. At full size a light is
+   several screens large: too big to keep ready, so it was painted again as it moved, and that held up every touch. */
+.sky i { position: absolute; left: calc(var(--x) - var(--w) / 8); top: calc(var(--y) - var(--h) / 8); width: calc(var(--w) / 4); height: calc(var(--h) / 4); will-change: transform; }
+.sky i::before { content: ""; position: absolute; inset: 0; transform: scale(8); will-change: transform;
+  background: radial-gradient(closest-side, var(--c) 0%, transparent var(--fade, 64%)); }
 #app[data-bg="dawn"] { --bg: #0a0f1a; }
 #app[data-bg="dawn"] .sky i:nth-child(1) { --w: 70vw; --h: 60vw; --x: 12%; --y: 0%; --c: #3d5e9e; --fade: 65%; }
 #app[data-bg="dawn"] .sky i:nth-child(2) { --w: 60vw; --h: 60vw; --x: 100%; --y: 100%; --c: #1f4a78; --fade: 62%; }
