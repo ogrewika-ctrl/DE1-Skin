@@ -146,13 +146,13 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
       item(`배경 움직임: ${motion.name()} (눌러서 바꾸기)`, 'data-act="motion"')}${
-      item(`추출 연출: ${fx.name()} (잔 · 배경 반응 · 결과 한 줄)`, 'data-act="fx"')}${
+      item(`추출 연출: ${fx.name()} (배경 반응 · 그래프 채움 · 끝 반짝임)`, 'data-act="fx"')}${
       item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
       if (act === 'glass') { glass.next(); e.target.closest('.item').textContent = `유리 느낌: ${glass.name()} (눌러서 바꾸기)`; return; }
-      if (act === 'fx') { fx.next(); e.target.closest('.item').textContent = `추출 연출: ${fx.name()} (잔 · 배경 반응 · 결과 한 줄)`; return; }
+      if (act === 'fx') { fx.next(); e.target.closest('.item').textContent = `추출 연출: ${fx.name()} (배경 반응 · 그래프 채움 · 끝 반짝임)`; return; }
       if (act === 'motion') { motion.next(); e.target.closest('.item').textContent = `배경 움직임: ${motion.name()} (눌러서 바꾸기)`; return; }
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }

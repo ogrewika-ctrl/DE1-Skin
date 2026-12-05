@@ -38,24 +38,7 @@
         <div id="r-weight" class="read glass" style="--dot:var(--c-weight)"><small>무게</small><b class="value">–</b></div>
       </div>
       <div id="phases" class="phases" aria-label="추출 단계"></div>
-      <div class="stage">
-        <div class="chart"><canvas id="chart"></canvas>
-          <button id="done" class="shot-done" type="button" hidden aria-label="추출 결과 닫기"><b></b><small></small></button>
-        </div>
-        <div id="cup" class="cup" data-level="0" data-pouring="false">
-          <svg viewBox="0 0 100 150" aria-hidden="true">
-            <defs>
-              <clipPath id="cup-clip"><path d="M14 20 L86 20 L78 132 Q77 142 67 142 L33 142 Q23 142 22 132 Z"/></clipPath>
-              <linearGradient id="cup-coffee" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0b47a"/><stop offset=".1" stop-color="#9a5c2a"/><stop offset="1" stop-color="#2a1407"/></linearGradient>
-            </defs>
-            <rect id="cup-stream" x="47" y="0" width="6" height="142" rx="3" fill="#b0733c"/>
-            <g clip-path="url(#cup-clip)"><rect id="cup-fill" x="0" y="34" width="100" height="108" fill="url(#cup-coffee)"/></g>
-            <line class="cup-goal-line" x1="17" x2="83" y1="34" y2="34"/>
-            <path class="cup-glass" d="M14 20 L86 20 L78 132 Q77 142 67 142 L33 142 Q23 142 22 132 Z"/>
-          </svg>
-          <b id="cup-now"></b><small id="cup-goal"></small>
-        </div>
-      </div>
+      <div class="chart"><canvas id="chart"></canvas></div>
       <div class="acts">
         <button id="tool-flush" class="tool glass" type="button" data-tool="flush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/></svg><span><b>물흘리기</b><small></small></span></button>
         <button id="tool-water" class="tool glass" type="button" data-tool="water"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.500 12h-11z"/><path d="M6 13c2-1.400 4 1.400 6 0s4-1.400 6 0"/><path d="M12 2v3"/></svg><span><b>물공급</b><small></small></span></button>

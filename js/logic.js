@@ -250,25 +250,11 @@ export function tempScale(series) {
 }
 
 // ---- the shot as an experience ----
-// The cup fills towards the goal weight; without a goal it is a 40 g cup.
 const clamp01 = (n) => Math.min(1, Math.max(0, n));
-export function cupLevel(weight, goal) {
-  if (typeof weight !== 'number' || !Number.isFinite(weight)) return 0;
-  return clamp01(weight / (goal > 0 ? goal : 40));
-}
-// How thick the stream into the cup is drawn: nothing below a drip, full at 4 g/s.
-export function streamWidth(weightFlow) {
-  return typeof weightFlow === 'number' && weightFlow >= 0.1 ? clamp01(weightFlow / 4) : 0;
-}
 // The lights behind the glass: brighter as pressure builds, drifting faster as water flows, calm otherwise.
 export function shotGlow(pressure, running) {
   return running ? Math.round(clamp01(pressure / 9) * 100) / 100 : 0;
 }
 export function driftRate(flow, running) {
   return running ? 1 + Math.min(6, Math.max(0, flow)) * 0.5 : 1;
-}
-export function shotSummary({ weight, seconds, dose, scale }) {
-  const time = `${seconds.toFixed(1)}초`;
-  if (!scale) return { main: time, ratio: '' };
-  return { main: `${weight.toFixed(1)} g · ${time}`, ratio: dose > 0 ? `1 : ${(weight / dose).toFixed(1)}` : '' };
 }

@@ -218,22 +218,6 @@ test('reveal cuts the trace at a moment between two samples', () => {
   assert.deepEqual(L.reveal([], 3), []);
 });
 
-test('cupLevel is the share of the goal weight in the cup', () => {
-  assert.equal(L.cupLevel(18, 36), 0.5);
-  assert.equal(L.cupLevel(40, 36), 1);
-  assert.equal(L.cupLevel(-1, 36), 0);
-  assert.equal(L.cupLevel(20, 0), 0.5, 'no goal: a 40 g cup');
-  assert.equal(L.cupLevel(null, 36), 0);
-});
-
-test('streamWidth grows with the flow into the cup and is nothing below a drip', () => {
-  assert.equal(L.streamWidth(0), 0);
-  assert.equal(L.streamWidth(0.05), 0);
-  assert.equal(L.streamWidth(2), 0.5);
-  assert.equal(L.streamWidth(9), 1);
-  assert.equal(L.streamWidth(null), 0);
-});
-
 test('the background answers the shot: brighter with pressure, quicker with flow', () => {
   assert.equal(L.shotGlow(0, true), 0);
   assert.equal(L.shotGlow(4.5, true), 0.5);
@@ -245,8 +229,3 @@ test('the background answers the shot: brighter with pressure, quicker with flow
   assert.equal(L.driftRate(3, false), 1);
 });
 
-test('shotSummary says what ended up in the cup, how long it took and the ratio', () => {
-  assert.deepEqual(L.shotSummary({ weight: 38.24, seconds: 29.44, dose: 20, scale: true }), { main: '38.2 g · 29.4초', ratio: '1 : 1.9' });
-  assert.deepEqual(L.shotSummary({ weight: 0, seconds: 29.44, dose: 20, scale: false }), { main: '29.4초', ratio: '' }, 'no scale: only the time');
-  assert.deepEqual(L.shotSummary({ weight: 30, seconds: 25, dose: 0, scale: true }), { main: '30.0 g · 25.0초', ratio: '' });
-});

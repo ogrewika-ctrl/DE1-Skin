@@ -55,14 +55,13 @@ try {
   const savedMotion = localStorage.getItem(MOTION_KEY);
   if (MOTIONS.some(([id]) => id === savedMotion)) root.dataset.motion = savedMotion;
 } catch { /* keep the default */ }
-// The cup, the answering lights and the closing word of a shot. Remembered on this device only.
+// The answering lights, the filled lines and their glowing ends during a shot. Remembered on this device only.
 const FX_KEY = 'de1-glass-fx';
 const fx = {
   name: () => (root.dataset.fx === 'off' ? '꺼짐' : '켜짐'),
   next() {
     root.dataset.fx = root.dataset.fx === 'off' ? 'on' : 'off';
     try { localStorage.setItem(FX_KEY, root.dataset.fx); } catch { /* private mode: not remembered */ }
-    globalThis.dispatchEvent?.(new Event('resize')); // the chart changes width
   },
 };
 try { if (localStorage.getItem(FX_KEY) === 'off') root.dataset.fx = 'off'; } catch { /* keep the default */ }
