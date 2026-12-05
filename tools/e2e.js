@@ -317,11 +317,18 @@ await scenario('the moving lights cost nothing extra: no panel is blurred over t
   assert.ok(light.share < 0.05, `a light paints ${light.share} of a screen`);
   assert.ok(light.stretch >= 6, `stretched ${light.stretch} times`);
   assert.ok(light.covers > 1, 'and still spreads wider than the screen');
+  // the drift is written in plain numbers: with variables inside the keyframes a tablet may animate it step by step
+  // on the same thread that answers touches, instead of handing it to the graphics chip
+  const frames = await page.evaluate(() => [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((r) => r instanceof CSSKeyframesRule).map((r) => r.cssText));
+  assert.ok(frames.length >= 6, 'a set of keyframes for each level');
+  for (const text of frames) assert.ok(!text.includes('var('), text.slice(0, 60));
   // a dialog is blurred glass over everything, so the lights hold still while one is open
   const state = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationPlayState);
   assert.equal(await state(), 'running');
   await page.click('#settings');
   assert.equal(await state(), 'paused');
+  // a dialog with a long list scrolls; blurred glass behind a scrolling list flickers on a tablet, so it is plain
+  assert.equal(await page.locator('#sheet .panel').evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none');
 });
 
 await scenario('pressing a button shows at once', {}, async ({ page }) => {

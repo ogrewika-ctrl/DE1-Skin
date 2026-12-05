@@ -1,7 +1,5 @@
 /* DE1 Glass. One 4:3 landscape screen. Sizes use --u (about 1% of the screen width). */
 :root {
-  /* Glass strength. On a slow tablet lower --glass-blur (0px turns the blur off). */
-  --glass-blur: 18px;
   --glass-fill: rgba(255, 255, 255, .10);
   --glass-fill-strong: rgba(255, 255, 255, .34);
   --glass-edge: rgba(255, 255, 255, .30);
@@ -145,8 +143,7 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 
 /* ---- sheets (pickers, dialogs, menus) ---- */
 .sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; background: rgba(8, 10, 16, .45); padding: calc(var(--u) * 4); /* top-aligned: the on-screen keyboard covers the lower half */ }
-.panel { width: min(calc(var(--u) * 46), 100%); max-height: calc(100vh - var(--u) * 8); /* a fixed limit, so a long list scrolls inside the panel */ display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: rgba(40, 48, 66, .78); border: 1px solid var(--glass-edge);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(170%); backdrop-filter: blur(calc(var(--glass-blur) * 1.6)) saturate(170%);
+.panel { width: min(calc(var(--u) * 46), 100%); max-height: calc(100vh - var(--u) * 8); /* a fixed limit, so a long list scrolls inside the panel */ display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: rgba(34, 42, 60, .95); border: 1px solid var(--glass-edge); /* plain, not blurred glass: a long list scrolls inside it */
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 calc(var(--u) * 2) calc(var(--u) * 5) rgba(0, 0, 0, .4); }
 .panel h2 { margin: 0; font-size: calc(var(--u) * 1.7); font-weight: 600; }
 .panel .list { display: flex; flex-direction: column; gap: calc(var(--u) * .6); overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
@@ -193,16 +190,21 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 #app[data-bg="aurora"] .sky i:nth-child(2) { --w: 56vw; --h: 56vw; --x: 94%; --y: 18%; --c: #254c7a; }
 #app[data-bg="aurora"] .sky i:nth-child(3) { --w: 72vw; --h: 60vw; --x: 58%; --y: 112%; --c: #582846; --fade: 62%; }
 #app[data-bg="plain"] .sky { display: none; }
-/* --k scales how far the lights travel, --rate how fast; the work per frame is the same either way. */
-#app { --k: 2.4; --rate: 2.6; }
-#app[data-motion="calm"] { --k: 1; --rate: 1; }
-@keyframes drift-a { 0% { transform: translate3d(0, 0, 0); } 33% { transform: translate3d(calc(var(--k) * 9vw), calc(var(--k) * 5vw), 0); } 66% { transform: translate3d(calc(var(--k) * 3vw), calc(var(--k) * 11vw), 0); } 100% { transform: translate3d(calc(var(--k) * -5vw), calc(var(--k) * 4vw), 0); } }
-@keyframes drift-b { 0% { transform: translate3d(0, 0, 0); } 30% { transform: translate3d(calc(var(--k) * -10vw), calc(var(--k) * -4vw), 0); } 65% { transform: translate3d(calc(var(--k) * -4vw), calc(var(--k) * -12vw), 0); } 100% { transform: translate3d(calc(var(--k) * 5vw), calc(var(--k) * -5vw), 0); } }
-@keyframes drift-c { 0% { transform: translate3d(0, 0, 0) scale(1); } 35% { transform: translate3d(calc(var(--k) * -12vw), calc(var(--k) * 6vw), 0) scale(1.15); } 70% { transform: translate3d(calc(var(--k) * 8vw), calc(var(--k) * -5vw), 0) scale(.92); } 100% { transform: translate3d(calc(var(--k) * 12vw), calc(var(--k) * 7vw), 0) scale(1.08); } }
+/* The drift is written out in plain numbers for each level. With variables inside the keyframes a tablet may
+   animate it step by step on the thread that answers touches instead of handing it to the graphics chip. */
+@keyframes drift-a { 0% { transform: translate3d(0, 0, 0); } 33% { transform: translate3d(21.6vw, 12vw, 0); } 66% { transform: translate3d(7.2vw, 26.4vw, 0); } 100% { transform: translate3d(-12vw, 9.6vw, 0); } }
+@keyframes drift-b { 0% { transform: translate3d(0, 0, 0); } 30% { transform: translate3d(-24vw, -9.6vw, 0); } 65% { transform: translate3d(-9.6vw, -28.8vw, 0); } 100% { transform: translate3d(12vw, -12vw, 0); } }
+@keyframes drift-c { 0% { transform: translate3d(0, 0, 0) scale(1); } 35% { transform: translate3d(-28.8vw, 14.4vw, 0) scale(1.15); } 70% { transform: translate3d(19.2vw, -12vw, 0) scale(0.92); } 100% { transform: translate3d(28.8vw, 16.8vw, 0) scale(1.08); } }
+@keyframes calm-a { 0% { transform: translate3d(0, 0, 0); } 33% { transform: translate3d(9vw, 5vw, 0); } 66% { transform: translate3d(3vw, 11vw, 0); } 100% { transform: translate3d(-5vw, 4vw, 0); } }
+@keyframes calm-b { 0% { transform: translate3d(0, 0, 0); } 30% { transform: translate3d(-10vw, -4vw, 0); } 65% { transform: translate3d(-4vw, -12vw, 0); } 100% { transform: translate3d(5vw, -5vw, 0); } }
+@keyframes calm-c { 0% { transform: translate3d(0, 0, 0) scale(1); } 35% { transform: translate3d(-12vw, 6vw, 0) scale(1.15); } 70% { transform: translate3d(8vw, -5vw, 0) scale(0.92); } 100% { transform: translate3d(12vw, 7vw, 0) scale(1.08); } }
 @media (prefers-reduced-motion: no-preference) {
-  #app:not([data-motion="off"]) .sky i:nth-child(1) { animation: drift-a calc(53s / var(--rate)) ease-in-out infinite alternate; }
-  #app:not([data-motion="off"]) .sky i:nth-child(2) { animation: drift-b calc(67s / var(--rate)) ease-in-out infinite alternate; }
-  #app:not([data-motion="off"]) .sky i:nth-child(3) { animation: drift-c calc(41s / var(--rate)) ease-in-out infinite alternate; }
+  #app[data-motion="on"] .sky i:nth-child(1) { animation: drift-a 20.4s ease-in-out infinite alternate; }
+  #app[data-motion="on"] .sky i:nth-child(2) { animation: drift-b 25.8s ease-in-out infinite alternate; }
+  #app[data-motion="on"] .sky i:nth-child(3) { animation: drift-c 15.8s ease-in-out infinite alternate; }
+  #app[data-motion="calm"] .sky i:nth-child(1) { animation: calm-a 53.0s ease-in-out infinite alternate; }
+  #app[data-motion="calm"] .sky i:nth-child(2) { animation: calm-b 67.0s ease-in-out infinite alternate; }
+  #app[data-motion="calm"] .sky i:nth-child(3) { animation: calm-c 41.0s ease-in-out infinite alternate; }
 }
 /* a dialog is blurred glass over the whole screen: the lights hold still under it, so it is blurred once */
 #app:has(.sheet:not([hidden]), .pad:not([hidden]), .editor:not([hidden]), .saver:not([hidden])) .sky i { animation-play-state: paused !important; }
