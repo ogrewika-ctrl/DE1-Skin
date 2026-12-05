@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, reveal, TOOLS, toolSummary, clockText, waterPercent } from './logic.js';
+import { profileTemperature, axisMax, reveal, TOOLS, toolSummary, clockText, waterPercent, cupLevel, streamWidth, shotGlow, driftRate, shotSummary } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -130,6 +130,32 @@ export function mountUi(root, store, handlers = {}) {
       attr(btn, 'data-running', String(on));
     }
 
+    // the shot as an experience: a cup that fills, lights that answer, and a word at the end
+    const fx = el.app.dataset.fx !== 'off';
+    const cup = $('cup');
+    const level = s.scale.connected ? cupLevel(s.scale.weight, c.targetYield) : 0;
+    attr(cup, 'data-level', level.toFixed(2));
+    cup.style.setProperty('--level', level.toFixed(3));
+    const stream = running && s.scale.connected ? streamWidth(s.scale.weightFlow) : 0;
+    cup.style.setProperty('--stream', stream.toFixed(2));
+    attr(cup, 'data-pouring', String(stream > 0));
+    txt($('cup-now'), s.scale.connected ? `${fixed(s.scale.weight)} g` : '저울 없음');
+    txt($('cup-goal'), c.targetYield > 0 ? `${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g` : '');
+    el.app.style.setProperty('--glow', String(fx ? shotGlow(s.machine.pressure, running) : 0));
+    const rate = fx ? driftRate(s.machine.flow, running) : 1;
+    if (Math.abs(rate - skyRate) > 0.05) {
+      skyRate = rate;
+      for (const light of root.querySelectorAll('.sky i')) for (const a of light.getAnimations?.() ?? []) a.updatePlaybackRate?.(rate);
+    }
+    const done = $('done');
+    if (running) { shotSeen = true; done.hidden = true; }
+    else if (shotSeen && fx && s.shot.series.length) { shotSeen = false; done.hidden = false; }
+    if (!done.hidden) {
+      const sum = shotSummary({ weight: s.scale.weight, seconds: s.shot.seconds, dose: c.targetDoseWeight ?? 0, scale: s.scale.connected });
+      txt(done.querySelector('b'), sum.main);
+      txt(done.querySelector('small'), sum.ratio);
+    }
+
     // notice
     el.notice.hidden = !s.notice;
     txt(el.notice, s.notice ?? '');
@@ -155,6 +181,8 @@ export function mountUi(root, store, handlers = {}) {
   // While a shot runs the newest stretch of the trace is drawn a little further each frame,
   // from the sample before last to the last one, so the line and the shrinking time axis move without jumps.
   let shownCount = 0;
+  let skyRate = 1;
+  let shotSeen = false;
   let arrivedAt = 0;
   let gliding = false;
   const now = () => globalThis.performance?.now?.() ?? Date.now();
@@ -168,7 +196,8 @@ export function mountUi(root, store, handlers = {}) {
     }
     const axis = axisMax(shown.length ? shown[shown.length - 1].t : 0);
     attr(el.chart, 'data-axis', axis.toFixed(1));
-    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis });
+    const fx = el.app.dataset.fx !== 'off';
+    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis, fill: fx, live: fx && running });
   }
   function glide() {
     if (gliding) return;
@@ -204,6 +233,7 @@ export function mountUi(root, store, handlers = {}) {
   }
 
   // ---- touches ----
+  $('done').addEventListener('click', () => { $('done').hidden = true; });
   const beanOf = (e) => e.target.closest?.('.bean');
   press(el.beans, {
     tap: (e) => {

@@ -3,7 +3,7 @@ import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, boundaries, axisMax }) {
+export function drawChart(canvas, { series, boundaries, axisMax, fill = false, live = false }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -42,22 +42,33 @@ export function drawChart(canvas, { series, boundaries, axisMax }) {
   for (const b of boundaries) { ctx.beginPath(); ctx.moveTo(x(b), top); ctx.lineTo(x(b), h - bottom); ctx.stroke(); }
   ctx.setLineDash([]);
 
-  const line = (key, color, width, map) => {
+  const line = (key, color, width, map, wash = null) => {
     if (series.length === 0) return;
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath();
     const points = series.filter((d) => typeof d[key] === 'number'); // no scale → no weight trace
     if (points.length === 0) return;
     points.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
-    ctx.stroke();
     const last = points[points.length - 1];
-    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * 1.6, 0, Math.PI * 2); ctx.fill();
+    if (wash) {
+      // the space under the line is filled like liquid: strongest at the line, fading towards the bottom
+      const shade = ctx.createLinearGradient(0, top, 0, h - bottom);
+      shade.addColorStop(0, wash); shade.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save(); ctx.lineTo(x(last.t), h - bottom); ctx.lineTo(x(points[0].t), h - bottom); ctx.closePath(); ctx.fillStyle = shade; ctx.fill(); ctx.restore();
+      ctx.beginPath();
+      points.forEach((d, i) => { const px = x(d.t), py = map(d[key]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    }
+    ctx.stroke();
+    // while the shot runs the end of each line glows like a drop
+    if (live) { ctx.shadowColor = color; ctx.shadowBlur = width * 7; }
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * (live ? 2.1 : 1.6), 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
   };
   const clamp = (v) => y(Math.min(10, Math.max(0, v)));
   line('temp', COLORS.temp, 1.8, yTemp);
-  line('wf', COLORS.weight, 2.6, clamp);
+  line('p', COLORS.pressure, 2.6, clamp, fill ? 'rgba(134,242,174,.16)' : null);
   line('f', COLORS.flow, 2.6, clamp);
-  line('p', COLORS.pressure, 2.6, clamp);
+  line('wf', COLORS.weight, 2.6, clamp, fill ? 'rgba(201,140,80,.55)' : null);
 }
 
 // Profile preview for the editor: the goals of each step over time (pressure, flow on 0–12; temperature as °C / 10).

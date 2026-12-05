@@ -55,6 +55,17 @@ try {
   const savedMotion = localStorage.getItem(MOTION_KEY);
   if (MOTIONS.some(([id]) => id === savedMotion)) root.dataset.motion = savedMotion;
 } catch { /* keep the default */ }
+// The cup, the answering lights and the closing word of a shot. Remembered on this device only.
+const FX_KEY = 'de1-glass-fx';
+const fx = {
+  name: () => (root.dataset.fx === 'off' ? '꺼짐' : '켜짐'),
+  next() {
+    root.dataset.fx = root.dataset.fx === 'off' ? 'on' : 'off';
+    try { localStorage.setItem(FX_KEY, root.dataset.fx); } catch { /* private mode: not remembered */ }
+    globalThis.dispatchEvent?.(new Event('resize')); // the chart changes width
+  },
+};
+try { if (localStorage.getItem(FX_KEY) === 'off') root.dataset.fx = 'off'; } catch { /* keep the default */ }
 // How strongly the panels look like glass. Remembered on this device only.
 const GLASSES = [['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
 const GLASS_KEY = 'de1-glass-glass';
@@ -77,7 +88,7 @@ try {
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, onEditProfile: editor.open, pad });
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editor.open, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,

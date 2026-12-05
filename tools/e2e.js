@@ -121,6 +121,9 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   await expectText(page, '#go', '추출 시작');
   assert.equal(mock.state.machine.state, 'idle');
   assert.equal(await page.locator('#phases .ph.now').count(), 0);
+  // finished steps stay in the row, as wide as the others
+  const widths = await page.locator('#phases .ph').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().width)));
+  assert.ok(Math.max(...widths) - Math.min(...widths) <= 2, `step widths ${widths}`);
   // the whole shot's time stays on screen, next to the time of each step
   const total = parseFloat(await text(page, '#phases .tot b'));
   assert.ok(total > 1 && total < 30, `total time ${total}`); // the mock runs faster than a real machine
@@ -135,6 +138,37 @@ const pad = async (page, keys, save = true) => {
   for (const k of keys) await page.click(`#pad [data-key="${k === '<' ? 'back' : k}"]`);
   if (save) await page.click('#pad-save');
 };
+await scenario('a shot is shown as coffee filling a cup, the background answers, and the end is summed up', {}, async ({ page, mock }) => {
+  const level = async () => Number(await page.getAttribute('#cup', 'data-level'));
+  assert.equal(await level(), 0);
+  await expectText(page, '#cup-goal', '36 g');
+  assert.equal(await page.locator('#done').isHidden(), true);
+  await page.click('#go');
+  await until(async () => (await level()) > 0.2, 'the cup fills', 8000);
+  assert.equal(await page.getAttribute('#cup', 'data-pouring'), 'true');
+  const cup = await page.locator('#cup svg').boundingBox();
+  await until(async () => (await page.locator('#cup-fill').boundingBox()).height > cup.height * 0.1, 'the coffee is drawn');
+  assert.ok(Number(await page.locator('#app').evaluate((n) => n.style.getPropertyValue('--glow'))) > 0.3, 'the lights brighten with pressure');
+  await page.click('#go');
+  await page.waitForSelector('#done:not([hidden])');
+  await expectText(page, '#done b', /^\d+\.\d g · \d+\.\d초$/);
+  await expectText(page, '#done small', /^1 : \d\.\d$/);
+  assert.equal(await page.locator('#app').evaluate((n) => n.style.getPropertyValue('--glow')), '0');
+  await page.click('#done');
+  assert.equal(await page.locator('#done').isHidden(), true);
+});
+
+await scenario('the shot effects can be switched off and that is remembered', {}, async ({ page }) => {
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="fx"]', /추출 연출: 켜짐/);
+  await page.click('#sheet [data-act="fx"]');
+  await expectText(page, '#sheet [data-act="fx"]', /추출 연출: 꺼짐/);
+  assert.equal(await page.locator('#cup').isHidden(), true);
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  assert.equal(await page.locator('#cup').isHidden(), true);
+});
+
 await scenario('shows no total time before a shot', {}, async ({ page }) => {
   await expectText(page, '#phases .tot small', '총');
   await expectText(page, '#phases .tot b', '');
