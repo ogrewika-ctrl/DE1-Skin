@@ -393,6 +393,19 @@ await scenario('refuses a bean without a name', {}, async ({ page, mock }) => {
   assert.equal(await page.locator('#sheet').isHidden(), true);
 });
 
+await scenario('a profile with many steps still fits the screen', {}, async ({ page, mock }) => {
+  const step = mock.state.workflow.profile.steps[0];
+  mock.state.workflow.profile.steps = ['Fill start', 'Fill', 'Infuse', 'Pressure Up', '9 Bar Hold', 'Pressure Decline', '5 Bar Hold', 'Flow Limit'].map((name) => ({ ...step, name }));
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  assert.equal(await page.locator('#phases .ph').count(), 8);
+  const width = page.viewportSize().width;
+  for (const sel of ['#go', '#r-weight', '.chart', '#phases .tot', '#settings']) {
+    const box = await page.locator(sel).boundingBox();
+    assert.ok(box.x + box.width <= width, `${sel} ends at ${Math.round(box.x + box.width)} on a ${width} wide screen`);
+  }
+});
+
 await scenario('picks another profile', {}, async ({ page, mock }) => {
   await page.click('#profile');
   await page.click('#sheet .item:has-text("LM Leva")');

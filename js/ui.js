@@ -111,6 +111,7 @@ export function mountUi(root, store, handlers = {}) {
     const phases = s.shot.phases.length
       ? s.shot.phases
       : (s.workflow.profile?.steps ?? []).map((step, i) => ({ name: step.name || `단계 ${i + 1}`, seconds: 0, status: 'todo' }));
+    attr(el.phases, 'data-many', String(phases.length > 5)); // many steps: the name sits above its time so both stay readable
     html(el.phases, phases.map((p) =>
       `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join('')
       // the whole shot, kept after it ends
