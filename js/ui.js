@@ -132,7 +132,9 @@ export function mountUi(root, store, handlers = {}) {
 
     // the lights behind the glass answer the shot
     const fx = el.app.dataset.fx !== 'off';
-    el.app.style.setProperty('--glow', String(fx ? shotGlow(s.machine.pressure, running) : 0));
+    const glow = fx ? shotGlow(s.machine.pressure, running) : 0;
+    el.app.style.setProperty('--glow', String(glow));
+    attr(el.app, 'data-lit', String(glow > 0));
     const rate = fx ? driftRate(s.machine.flow, running) : 1;
     if (Math.abs(rate - skyRate) > 0.05) {
       skyRate = rate;
@@ -187,7 +189,8 @@ export function mountUi(root, store, handlers = {}) {
     gliding = true;
     const step = () => {
       const s = store.state;
-      if (!s.shot.running || s.shot.series.length === 0) { gliding = false; return; }
+      // one last frame once the shot has ended, so the line ends stop glowing even if no further sample arrives
+      if (!s.shot.running || s.shot.series.length === 0) { gliding = false; if (s.shot.series.length) drawShot(); return; }
       drawShot();
       raf(step);
     };

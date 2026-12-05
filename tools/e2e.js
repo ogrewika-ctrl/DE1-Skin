@@ -142,11 +142,16 @@ await scenario('during a shot the lights behind the glass answer; there is no cu
   assert.equal(await page.locator('#cup').count(), 0);
   assert.equal(await page.locator('#done').count(), 0);
   const glow = () => page.locator('#app').evaluate((n) => Number(n.style.getPropertyValue('--glow')));
+  // a filter over the moving lights is redrawn every frame, so it may only be there while a shot runs
+  const filter = () => page.locator('.sky').evaluate((n) => getComputedStyle(n).filter);
+  assert.equal(await filter(), 'none');
   await page.click('#go');
   await until(async () => (await glow()) > 0.3, 'the lights brighten with pressure', 8000);
+  assert.notEqual(await filter(), 'none');
   assert.equal(await page.getAttribute('#chart', 'data-live'), 'true');
   await page.click('#go');
   await until(async () => (await glow()) === 0, 'and calm down afterwards');
+  await until(async () => (await filter()) === 'none', 'and the filter is taken off again', 5000);
   await until(async () => (await page.getAttribute('#chart', 'data-live')) === 'false', 'the line ends stop glowing');
 });
 
