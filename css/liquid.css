@@ -23,8 +23,10 @@
 }
 /* things you press are a touch more glassy than things you only read */
 #app[data-glass="liquid"] :is(button.glass, .bean, .go, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn) { --lg-sheen: .2; --lg-rim-hi: .8; --lg-rim-lo: .5; --lg-shade: .18; }
-/* the chart is an instrument: hardly any glass at all, and no blur behind it */
-#app[data-glass="liquid"] :is(.chart, .ed-graph) { --lg-sheen: .03; --lg-glint: .015; --lg-rim-hi: .3; --lg-rim-lo: .12; --lg-shade: .05; }
+/* The chart is an instrument: hardly any glass at all. Nothing lies over it either: it is redrawn many times a second,
+   and a cut-out rim on top of it would be redone each time. Its edge is a plain border, a little brighter towards the light. */
+#app[data-glass="liquid"] :is(.chart, .ed-graph) { --lg-sheen: .03; --lg-glint: .015; --lg-shade: .05;
+  border-color: rgba(255, 255, 255, .26) rgba(190, 215, 255, .1) rgba(190, 215, 255, .1) rgba(255, 255, 255, .2); }
 
 #app[data-glass="liquid"] :is(.glass, .bean, .ph, .chart, .ed-graph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn) {
   position: relative;
@@ -40,7 +42,7 @@
 }
 
 /* the rim: one gradient hairline, cut out so only the edge remains */
-#app[data-glass="liquid"] :is(.glass, .bean, .ph, .chart, .ed-graph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn)::before {
+#app[data-glass="liquid"] :is(.glass, .bean, .ph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn)::before {
   content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: var(--lg-rim-w); pointer-events: none;
   background: linear-gradient(var(--lg-angle),
     rgba(255, 255, 255, var(--lg-rim-hi)) 0%, rgba(255, 255, 255, calc(var(--lg-rim-hi) * .5)) 22%, rgba(215, 230, 255, calc(var(--lg-rim-lo) * .5)) 50%,

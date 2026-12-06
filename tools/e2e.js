@@ -281,11 +281,15 @@ await scenario('the glass look can be changed and is remembered', {}, async ({ p
 await scenario('liquid glass lights every panel from the top left, and leaves the chart nearly plain', {}, async ({ page }) => {
   const rim = (sel) => page.locator(sel).first().evaluate((n) => getComputedStyle(n, '::before').backgroundImage);
   // one directional rim shared by cards, buttons and the chart: brightest towards the top left
-  for (const sel of ['.read', '.step', '.pick', '.bean', '.tool', '#go', '.chart']) assert.match(await rim(sel), /^linear-gradient\(1[2-5]\ddeg/, sel);
+  for (const sel of ['.read', '.step', '.pick', '.bean', '.tool', '#go']) assert.match(await rim(sel), /^linear-gradient\(1[2-5]\ddeg/, sel);
+  // nothing lies over the chart: it is redrawn many times a second, and a cut-out rim on top of it would be redone each time.
+  // Its edge is a plain border instead, a little brighter towards the light.
+  assert.equal(await page.locator('.chart').evaluate((n) => getComputedStyle(n, '::before').content), 'none');
+  const edge = await page.locator('.chart').evaluate((n) => { const c = getComputedStyle(n); const a = (v) => parseFloat(v.split(',')[3] ?? '1'); return [a(c.borderTopColor), a(c.borderBottomColor)]; });
+  assert.ok(edge[0] > edge[1], `top edge ${edge[0]} brighter than bottom ${edge[1]}`);
   const alpha = (sel, name) => page.locator(sel).first().evaluate((n, v) => parseFloat(getComputedStyle(n).getPropertyValue(v)), name);
   // buttons catch a little more light than read-only cards, the chart far less
   assert.ok(await alpha('.tool', '--lg-rim-hi') > await alpha('.read', '--lg-rim-hi'));
-  assert.ok(await alpha('.chart', '--lg-rim-hi') < await alpha('.read', '--lg-rim-hi') * 0.6);
   assert.ok(await alpha('.chart', '--lg-sheen') < await alpha('.read', '--lg-sheen') * 0.5);
   // nothing glows or bends on the numbers
   assert.equal(await page.locator('.read b').first().evaluate((n) => getComputedStyle(n).textShadow), 'none');
