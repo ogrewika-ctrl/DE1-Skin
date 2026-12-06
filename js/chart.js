@@ -1,9 +1,9 @@
-// Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left 0–10 scale, temperature on a right 80–100 °C scale (0–100 for a cool shot).
+// Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left scale (0–10, more when a reading goes above it), temperature on a right 80–100 °C scale (0–100 for a cool shot).
 import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, boundaries, axisMax, fill = false, live = false }) {
+export function drawChart(canvas, { series, boundaries, axisMax, top: TOP = 10, fill = false, live = false }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -19,15 +19,16 @@ export function drawChart(canvas, { series, boundaries, axisMax, fill = false, l
   const font = Math.max(10, Math.round(w / 85));
   const left = font * 2.6, right = font * 3.4, top = font * 1.2, bottom = font * 2.2;
   const x = (t) => left + (w - left - right) * (t / axisMax);
-  const y = (v) => h - bottom - (h - top - bottom) * (v / 10);
+  const y = (v) => h - bottom - (h - top - bottom) * (v / TOP);
   const { min: TEMP_MIN, max: TEMP_MAX } = tempScale(series);
+  // a grid line is always the same step of temperature (4 °C, or 20 °C for a cool shot), so a taller left scale just adds lines above 100°
   const yTemp = (v) => y(10 * (Math.min(TEMP_MAX, Math.max(TEMP_MIN, v)) - TEMP_MIN) / (TEMP_MAX - TEMP_MIN));
 
   ctx.font = `${font}px -apple-system, "SF Pro Text", "Noto Sans KR", sans-serif`;
   ctx.lineWidth = 1;
   ctx.strokeStyle = COLORS.grid;
   ctx.textBaseline = 'middle';
-  for (let v = 0; v <= 10; v += 2) {
+  for (let v = 0; v <= TOP; v += 2) {
     ctx.beginPath(); ctx.moveTo(left, y(v)); ctx.lineTo(w - right, y(v)); ctx.stroke();
     ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.fillText(String(v), left - font * .5, y(v));
     ctx.fillStyle = COLORS.temp; ctx.globalAlpha = .75; ctx.textAlign = 'left';
@@ -65,7 +66,7 @@ export function drawChart(canvas, { series, boundaries, axisMax, fill = false, l
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * (live ? 2.1 : 1.6), 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
   };
-  const clamp = (v) => y(Math.min(10, Math.max(0, v)));
+  const clamp = (v) => y(Math.min(TOP, Math.max(0, v)));
   line('temp', COLORS.temp, 1.8, yTemp);
   line('p', COLORS.pressure, 2.6, clamp, fill ? 'rgba(134,242,174,.3)' : null);
   line('f', COLORS.flow, 2.6, clamp);

@@ -147,6 +147,14 @@ export function axisMax(tSeconds) {
   return Math.max(30, tSeconds);
 }
 
+// The left scale (bar, mL/s, g/s) ends at 10 for an ordinary shot and grows in steps of 2 when a reading goes above it.
+// The machine can be asked for up to 12 bar and flow steps may push it a little further; 16 keeps a wild reading from flattening the chart.
+export function scaleTop(series) {
+  let peak = 0;
+  for (const d of series) for (const v of [d.p, d.f, d.wf]) if (Number.isFinite(v) && v > peak) peak = v;
+  return Math.min(16, Math.max(10, Math.ceil(peak / 2) * 2));
+}
+
 // The trace up to a moment between two samples, ending in a point on the straight line between them.
 // Drawing a little further each frame makes the line glide instead of jumping from sample to sample.
 export function reveal(series, t) {

@@ -348,6 +348,14 @@ await scenario('pressing a button shows at once', {}, async ({ page }) => {
   }
 });
 
+await scenario('a shot above 10 bar is drawn whole: the scale grows to fit it', { peak: 11.5 }, async ({ page }) => {
+  await page.click('#go');
+  await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
+  assert.equal(await page.getAttribute('#chart', 'data-top'), '10');
+  await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 10.5, 'pressure passes 10 bar', 8000);
+  await until(async () => (await page.getAttribute('#chart', 'data-top')) === '12', 'the scale has grown');
+});
+
 await scenario('with group-head buttons the screen points to them', { ghc: true }, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   await expectText(page, '#go', '그룹헤드 버튼으로 시작');

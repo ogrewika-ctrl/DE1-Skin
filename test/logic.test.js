@@ -229,3 +229,20 @@ test('the background answers the shot: brighter with pressure, quicker with flow
   assert.equal(L.driftRate(3, false), 1);
 });
 
+
+test('the left scale ends at 10 for an ordinary shot', () => {
+  assert.equal(L.scaleTop([]), 10);
+  assert.equal(L.scaleTop([{ p: 9, f: 2.1, wf: 2 }, { p: 10, f: 4, wf: 0 }]), 10);
+});
+
+test('the left scale grows in steps of 2 when pressure or flow goes above it, so nothing is cut off', () => {
+  assert.equal(L.scaleTop([{ p: 10.4, f: 2, wf: 2 }]), 12);
+  assert.equal(L.scaleTop([{ p: 3, f: 11, wf: 2 }]), 12);
+  assert.equal(L.scaleTop([{ p: 12.6, f: 2, wf: 2 }]), 14);   // flow steps may push pressure a little past the 12 bar that can be asked for
+  assert.equal(L.scaleTop([{ p: 3, f: 2, wf: 13 }]), 14);
+});
+
+test('a wild reading does not flatten the chart: the scale stops at 16', () => {
+  assert.equal(L.scaleTop([{ p: 40, f: 2, wf: 2 }]), 16);
+  assert.equal(L.scaleTop([{ p: NaN, f: 2, wf: null }]), 10);
+});

@@ -67,7 +67,7 @@ const merge = (base, patch) => {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true, dyePlugin = true } = {}) {
+export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true, dyePlugin = true, peak = 9 } = {}) {
   const state = seedState(seed);
   state.settings = { simulatedDevices: [], chargingMode: 'balanced' };
   state.scans = 0;
@@ -110,8 +110,8 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       if (m.ending) { m.substate = 'pouringDone'; m.pressure = 0; m.flow = 0; if (m.t - m.ending >= 1) setMachineState('idle'); }
       else if (t < 0) { m.frame = 0; m.substate = 'preparingForShot'; }
       else if (t < 5) { m.frame = 0; m.substate = 'preinfusion'; m.pressure = 3.2 * (1 - Math.exp(-t / 1.2)); m.flow = 4.2 * Math.exp(-t / 2.2) + 0.3; }
-      else if (t < 8) { m.frame = 1; m.substate = 'pouring'; m.pressure = 3.2 + 5.8 * (1 - Math.exp(-(t - 5) / 0.8)); m.flow = 0.6 + 0.5 * (t - 5); }
-      else { m.frame = Math.min(2, state.workflow.profile.steps.length - 1); m.substate = 'pouring'; m.pressure = 9 - 0.16 * (t - 8); m.flow = 2.1; }
+      else if (t < 8) { m.frame = 1; m.substate = 'pouring'; m.pressure = 3.2 + (peak - 3.2) * (1 - Math.exp(-(t - 5) / 0.8)); m.flow = 0.6 + 0.5 * (t - 5); }
+      else { m.frame = Math.min(2, state.workflow.profile.steps.length - 1); m.substate = 'pouring'; m.pressure = peak - 0.16 * (t - 8); m.flow = 2.1; }
       const pouringIntoCup = t > 6 && !m.ending && m.state === 'espresso';
       if (pouringIntoCup) state.scale.weight += 0.19;
       state.scale.weightFlow = pouringIntoCup ? 1.9 : 0;
