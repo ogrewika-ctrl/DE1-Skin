@@ -1,0 +1,470 @@
+{
+ "Flow_profile_for_milky_drinks": {
+  "title": "Flow profile for milky drinks",
+  "legacy_profile_type": "settings_2b",
+  "steps": [
+   {
+    "name": "preinfusion boost",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "2",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "5.0"
+    }
+   },
+   {
+    "name": "preinfusion",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "18",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "5.0"
+    }
+   },
+   {
+    "name": "hold",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "",
+    "flow": "1.2",
+    "seconds": "30",
+    "volume": "0",
+    "weight": "0",
+    "limiter": {
+     "value": "8.6",
+     "range": "0.9"
+    }
+   },
+   {
+    "name": "decline",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "smooth",
+    "pressure": "",
+    "flow": "1",
+    "seconds": "0",
+    "volume": "0",
+    "weight": "0",
+    "limiter": {
+     "value": "8.6",
+     "range": "0.9"
+    }
+   }
+  ],
+  "target_weight": "36",
+  "target_volume": "36",
+  "target_volume_count_start": "2",
+  "tank_temperature": "0"
+ },
+ "Flow_profile_for_straight_espresso": {
+  "title": "Flow profile for straight espresso",
+  "legacy_profile_type": "settings_2b",
+  "steps": [
+   {
+    "name": "preinfusion boost",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "2",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "5.0"
+    }
+   },
+   {
+    "name": "preinfusion",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "18",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "5.0"
+    }
+   },
+   {
+    "name": "hold",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "",
+    "flow": "2.0",
+    "seconds": "30",
+    "volume": "0",
+    "weight": "0",
+    "limiter": {
+     "value": "8.6",
+     "range": "0.9"
+    }
+   },
+   {
+    "name": "decline",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "smooth",
+    "pressure": "",
+    "flow": "1",
+    "seconds": "0",
+    "volume": "0",
+    "weight": "0",
+    "limiter": {
+     "value": "8.6",
+     "range": "0.9"
+    }
+   }
+  ],
+  "target_weight": "36",
+  "target_volume": "36",
+  "target_volume_count_start": "2",
+  "tank_temperature": "0"
+ },
+ "Traditional_lever_machine": {
+  "title": "Traditional lever machine",
+  "legacy_profile_type": "settings_2a",
+  "steps": [
+   {
+    "name": "preinfusion temp boost",
+    "temperature": "92",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "2",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "4.0"
+    }
+   },
+   {
+    "name": "preinfusion",
+    "temperature": "92",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "18",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "4.0"
+    }
+   },
+   {
+    "name": "forced rise without limit",
+    "temperature": "92",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "9.0",
+    "flow": "",
+    "seconds": "3",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "rise and hold",
+    "temperature": "92",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "9.0",
+    "flow": "",
+    "seconds": "5",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "decline",
+    "temperature": "92",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "smooth",
+    "pressure": "0.0",
+    "flow": "",
+    "seconds": "27",
+    "volume": "0",
+    "weight": "0"
+   }
+  ],
+  "target_weight": "36",
+  "target_volume": "36",
+  "target_volume_count_start": "2",
+  "tank_temperature": "0"
+ },
+ "Trendy_6_bar_low_pressure_shot": {
+  "title": "Trendy 6 bar low pressure shot",
+  "legacy_profile_type": "settings_2a",
+  "steps": [
+   {
+    "name": "preinfusion temp boost",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "2",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "4.0"
+    }
+   },
+   {
+    "name": "preinfusion",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "18",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "4.0"
+    }
+   },
+   {
+    "name": "forced rise without limit",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "6.0",
+    "flow": "",
+    "seconds": "3",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "rise and hold",
+    "temperature": "92.0",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "6.0",
+    "flow": "",
+    "seconds": "32",
+    "volume": "0",
+    "weight": "0"
+   }
+  ],
+  "target_weight": "36",
+  "target_volume": "36",
+  "target_volume_count_start": "2",
+  "tank_temperature": "0"
+ },
+ "Two_spring_lever_machine_to_9_bar": {
+  "title": "Two spring lever machine to 9 bar",
+  "legacy_profile_type": "settings_2a",
+  "steps": [
+   {
+    "name": "preinfusion temp boost",
+    "temperature": "94",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "2",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "4"
+    }
+   },
+   {
+    "name": "preinfusion",
+    "temperature": "94",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "1",
+    "flow": "8.0",
+    "seconds": "18",
+    "volume": "0",
+    "weight": "0",
+    "exit": {
+     "type": "pressure",
+     "condition": "over",
+     "value": "4"
+    }
+   },
+   {
+    "name": "forced rise without limit",
+    "temperature": "94",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "9.0",
+    "flow": "",
+    "seconds": "3",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "rise and hold",
+    "temperature": "94",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "9.0",
+    "flow": "",
+    "seconds": "5",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "decline",
+    "temperature": "94",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "smooth",
+    "pressure": "0.0",
+    "flow": "",
+    "seconds": "26",
+    "volume": "0",
+    "weight": "0"
+   }
+  ],
+  "target_weight": "36",
+  "target_volume": "36",
+  "target_volume_count_start": "2",
+  "tank_temperature": "0"
+ },
+ "manual_flow": {
+  "title": "GHC/manual flow control",
+  "legacy_profile_type": "settings_2b",
+  "steps": [
+   {
+    "name": "hold",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "fast",
+    "pressure": "",
+    "flow": "0.0",
+    "seconds": "60",
+    "volume": "0",
+    "weight": "0",
+    "limiter": {
+     "value": "9.0",
+     "range": "0.9"
+    }
+   },
+   {
+    "name": "decline",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "flow",
+    "transition": "smooth",
+    "pressure": "",
+    "flow": "0.0",
+    "seconds": "60",
+    "volume": "0",
+    "weight": "0",
+    "limiter": {
+     "value": "9.0",
+     "range": "0.9"
+    }
+   }
+  ],
+  "target_weight": "0",
+  "target_volume": "0",
+  "target_volume_count_start": "0",
+  "tank_temperature": "0"
+ },
+ "manual_pressure": {
+  "title": "GHC/manual pressure control",
+  "legacy_profile_type": "settings_2a",
+  "steps": [
+   {
+    "name": "forced rise without limit",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "0.0",
+    "flow": "",
+    "seconds": "3",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "rise and hold",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "fast",
+    "pressure": "0.0",
+    "flow": "",
+    "seconds": "57",
+    "volume": "0",
+    "weight": "0"
+   },
+   {
+    "name": "decline",
+    "temperature": "88.0",
+    "sensor": "coffee",
+    "pump": "pressure",
+    "transition": "smooth",
+    "pressure": "0.0",
+    "flow": "",
+    "seconds": "60",
+    "volume": "0",
+    "weight": "0"
+   }
+  ],
+  "target_weight": "0",
+  "target_volume": "0",
+  "target_volume_count_start": "0",
+  "tank_temperature": "0"
+ }
+}
