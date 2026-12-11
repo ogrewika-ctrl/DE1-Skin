@@ -132,3 +132,25 @@ test('applying writes steps, the stop weight, where volume counting starts, and 
   S.switchKind(s, 'flow');
   assert.equal(S.applySimple(base, s).legacy_profile_type, 'settings_2b');
 });
+
+test('a short hold with a long decline, as this editor writes it, opens again in this editor', () => {
+  const s = S.readSimple(BASIC.Traditional_lever_machine);
+  S.set(s, 'hold.seconds', 2); S.set(s, 'decline.seconds', 10);
+  const again = S.readSimple(S.applySimple(BASIC.Traditional_lever_machine, s));
+  assert.ok(again, 'recognised');
+  assert.deepEqual([again.hold.seconds, again.decline.seconds], [2, 10]);
+});
+
+test('steps with settings this editor cannot show are left to the advanced editor', () => {
+  const withSetting = (change) => {
+    const p = structuredClone(BASIC.Traditional_lever_machine);
+    change(p.steps);
+    return S.readSimple(p);
+  };
+  assert.equal(withSetting((st) => { st[4].weight = '5'; }), null, 'a weight limit on a step');
+  assert.equal(withSetting((st) => { st[3].volume = '40'; }), null, 'a volume limit on a step');
+  assert.equal(withSetting((st) => { st[2].sensor = 'water'; }), null, 'the water sensor');
+  const flow = structuredClone(BASIC.Flow_profile_for_straight_espresso);
+  flow.steps[3].limiter.range = '0.3';
+  assert.equal(S.readSimple(flow), null, 'two different limit ranges');
+});

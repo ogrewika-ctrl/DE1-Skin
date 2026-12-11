@@ -915,6 +915,11 @@ await scenario('the simple editor\'s sliders, keypad and kind switch save new st
   assert.equal(await page.locator('#ed-list .ed-step').count(), 4);
   await expectText(page, '#ed-list .ed-step:nth-child(3)', /3\. hold/);
   assert.equal(await page.inputValue('#ed-title'), '내 레버');
+  // reshaped in the advanced editor, it no longer claims to be a classic profile
+  await page.click('#ed-add');
+  await page.click('#ed-ok');
+  await until(async () => mock.state.workflow.profile.steps.some((s) => s.name === '새 단계'), 'saved with the added step');
+  assert.equal(mock.state.workflow.profile.legacy_profile_type, undefined);
 });
 
 await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {

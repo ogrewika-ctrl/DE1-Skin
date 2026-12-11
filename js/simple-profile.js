@@ -132,9 +132,13 @@ export function applySimple(profile, simple) {
 
 // ---- reading steps ----
 const isPre = (step) => step.pump === 'flow' && step.transition === 'fast' && step.exit?.type === 'pressure' && step.exit?.condition === 'over';
+const isRise = (step) => /^forced rise/.test(String(step.name ?? ''));
 const isEmpty = (step) => step.pump === 'flow' && num(step.seconds) === 0 && num(step.flow) === 0 && step.transition === 'smooth';
 const sameShape = (a, b) => a.pump === b.pump && a.transition === b.transition && Math.abs(goalOf(a) - goalOf(b)) < 1e-6
   && Math.abs(num(a.seconds) - num(b.seconds)) < 1e-6 && Math.abs(limitOf(a) - limitOf(b)) < 1e-6
+  && Math.abs(num(a.weight) - num(b.weight)) < 1e-6 && Math.abs(num(a.volume) - num(b.volume)) < 1e-6
+  && (a.sensor ?? 'coffee') === (b.sensor ?? 'coffee')
+  && (!limitOf(a) || Math.abs(num(a.limiter.range) - num(b.limiter.range)) < 1e-6)
   && Boolean(a.exit) === Boolean(b.exit) && (!a.exit || (a.exit.type === b.exit.type && a.exit.condition === b.exit.condition && Math.abs(num(a.exit.value) - num(b.exit.value)) < 1e-6));
 
 function guess(profile) {
@@ -172,10 +176,14 @@ function guess(profile) {
   if (kind === 'flow') {
     if (fasts.length !== (down ? 1 : 0)) return null;
     if (fasts[0]) simple.hold = { ...simple.hold, seconds: num(fasts[0].seconds), goal: goalOf(fasts[0]) };
+  } else if (fasts.length === 2 && down && isRise(fasts[1])) {
+    // a short hold, then the rise that goes in front of the decline
+    simple.hold = { ...simple.hold, seconds: num(fasts[0].seconds), goal: goalOf(fasts[0]) };
+    simple.decline.seconds += num(fasts[1].seconds);
   } else if (fasts.length === 2) {
     simple.hold = { ...simple.hold, seconds: RISE_SECONDS + num(fasts[1].seconds), goal: goalOf(fasts[1]) };
   } else if (fasts.length === 1) {
-    const rise = /^forced rise/.test(String(fasts[0].name ?? '')) && down;
+    const rise = isRise(fasts[0]) && down;
     if (rise) simple.decline.seconds += num(fasts[0].seconds);
     else simple.hold.seconds = num(fasts[0].seconds);
     simple.hold.goal = goalOf(fasts[0]);

@@ -66,29 +66,31 @@ export function createSimpleEditor(root, store, pad, { onAdvanced }) {
 
   // ---- dragging: the value follows the finger along the track ----
   let held = null;
+  let finger = null; // one finger at a time: a second touch elsewhere does not take the slider over
   function follow(e) {
     const el = held;
     const r = el.getBoundingClientRect();
     const upright = el.classList.contains('v');
-    const thumb = el.querySelector('.sl-thumb').getBoundingClientRect();
-    const size = upright ? thumb.height : thumb.width; // the thumb's centre follows the finger
+    const size = el.querySelector('.sl-thumb').offsetWidth; // unscaled; the thumb's centre follows the finger
     const f = upright ? (r.bottom - size / 2 - e.clientY) / (r.height - size) : (e.clientX - r.left - size / 2) / (r.width - size);
     S.set(simple, el.dataset.key, S.fromFraction(simple, el.dataset.key, f));
     update();
   }
   root.addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.('.sl');
-    if (!el || e.button > 0) return;
+    if (!el || e.button > 0 || held) return;
     e.preventDefault();
     held = el;
+    finger = e.pointerId;
     el.setPointerCapture?.(e.pointerId);
     el.classList.add('held');
     follow(e);
   });
-  root.addEventListener('pointermove', (e) => { if (held) follow(e); });
-  const release = () => { held?.classList.remove('held'); held = null; };
-  root.addEventListener('pointerup', release);
-  root.addEventListener('pointercancel', release);
+  root.addEventListener('pointermove', (e) => { if (held && e.pointerId === finger) follow(e); });
+  const release = () => { held?.classList.remove('held'); held = finger = null; };
+  const lift = (e) => { if (e.pointerId === finger) release(); };
+  root.addEventListener('pointerup', lift);
+  root.addEventListener('pointercancel', lift);
 
   root.addEventListener('click', (e) => {
     const t = e.target;

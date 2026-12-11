@@ -2,6 +2,7 @@
 // steps and a preview graph on the left, four numbered panels on the right, Steps / Limits tabs below.
 import * as E from './profile-edit.js';
 import { drawPreview } from './chart.js';
+import { readSimple } from './simple-profile.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const REPEAT_DELAY_MS = 400;
@@ -162,6 +163,8 @@ export function createProfileEditor(root, store, pad) {
     const ok = $('#ed-ok');
     ok.disabled = true;
     draft.title = $('#ed-title').value;
+    // Reshaped beyond the classic pressure / flow rules, the profile no longer claims to be one.
+    if (!readSimple(draft)) delete draft.legacy_profile_type;
     const res = await store.saveProfile(draft);
     ok.disabled = false;
     if (res.ok) return close();
