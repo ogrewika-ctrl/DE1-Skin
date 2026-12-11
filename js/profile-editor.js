@@ -175,21 +175,14 @@ export function createProfileEditor(root, store, pad) {
     root.hidden = true;
   }
 
-  function open() {
-    const profile = store.state.workflow?.profile;
+  // `from` lets another editor hand over its draft and title (the simple editor's "고급 편집으로").
+  function open(from = null) {
+    const profile = from?.profile ?? store.state.workflow?.profile;
     if (!profile?.steps?.length) return;
     draft = JSON.parse(JSON.stringify(profile));
     at = 0;
     tab = 'steps';
-    // A built-in profile cannot be overwritten, so its edit starts under a new name.
-    const current = store.state.profiles.find((p) => p.id === store.state.profileId);
-    let title = draft.title ?? '';
-    if (!current || current.isDefault) {
-      const taken = new Set(store.state.profiles.map((p) => p.title));
-      title = `${draft.title} (수정)`;
-      for (let n = 2; taken.has(title); n++) title = `${draft.title} (수정 ${n})`;
-    }
-    $('#ed-title').value = title;
+    $('#ed-title').value = from?.title ?? E.startTitle(store, draft.title);
     $('#ed-error').textContent = '';
     root.hidden = false;
     render();

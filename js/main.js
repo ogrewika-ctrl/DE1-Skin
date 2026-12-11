@@ -3,6 +3,7 @@ import { createStore } from './store.js';
 import { mountUi } from './ui.js';
 import { createSheets } from './sheets.js';
 import { createProfileEditor } from './profile-editor.js';
+import { createSimpleEditor } from './simple-editor.js';
 import { createNumpad } from './numpad.js';
 import { dyeUrl } from './logic.js';
 
@@ -89,7 +90,10 @@ try {
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editor.open, pad });
+// A classic pressure or flow profile opens in the simple editor; anything else in the advanced one.
+const simpleEditor = createSimpleEditor(root.querySelector('#simple'), store, pad, { onAdvanced: (handed) => editor.open(handed) });
+const editProfile = () => { if (!simpleEditor.open()) editor.open(); };
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editProfile, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,

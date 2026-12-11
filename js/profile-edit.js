@@ -157,6 +157,16 @@ export function preview(profile) {
   return out;
 }
 
+// The name an edit starts under. A built-in profile cannot be overwritten, so its edit gets a new name.
+export function startTitle(store, title = '') {
+  const current = store.state.profiles.find((p) => p.id === store.state.profileId);
+  if (current && !current.isDefault) return title;
+  const taken = new Set(store.state.profiles.map((p) => p.title));
+  let next = `${title} (수정)`;
+  for (let n = 2; taken.has(next); n++) next = `${title} (수정 ${n})`;
+  return next;
+}
+
 export function problem(profile) {
   if (!String(profile?.title ?? '').trim()) return '프로파일 이름을 입력해 주세요.';
   if (!(profile.steps?.length > 0)) return '단계가 하나 이상 있어야 합니다.';

@@ -88,6 +88,30 @@
       <button id="ed-ok" type="button" class="btn primary">저장</button>
     </footer>
   </div>
+  <!-- Simple profile editor: the classic Insight PRESSURE / FLOW screen, with sliders. -->
+  <div id="simple" class="editor simple" hidden>
+    <header class="ed-top">
+      <h2>프로파일 편집</h2>
+      <label class="ed-name glass"><small>프로파일 이름</small><input id="sp-title" type="text" autocomplete="off" autocapitalize="off"></label>
+      <div class="seg sp-kind" role="group" aria-label="프로파일 종류"><button type="button" data-kind="pressure">압력</button><button type="button" data-kind="flow">유량</button></div>
+    </header>
+    <div class="sp-top">
+      <section id="sp-graph" class="ed-graph"><canvas id="sp-preview"></canvas></section>
+      <div class="sp-temp glass">
+        <button id="sp-temp-up" type="button" class="round" aria-label="온도 올리기">+</button>
+        <svg class="sp-thermo" viewBox="0 0 24 48" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v24a7 7 0 1 1-6 0z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14v20" stroke="var(--c-temp)" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="36" r="4.5" fill="var(--c-temp)"/></svg>
+        <button type="button" class="sl-value" data-key="temperature"></button>
+        <button id="sp-temp-down" type="button" class="round" aria-label="온도 내리기">−</button>
+      </div>
+    </div>
+    <div id="sp-panels" class="sp-panels"></div>
+    <footer class="ed-foot">
+      <button id="sp-advanced" type="button" class="btn glass">고급 편집으로</button>
+      <p id="sp-error" class="ed-error" role="alert"></p>
+      <button id="sp-cancel" type="button" class="btn glass">취소</button>
+      <button id="sp-ok" type="button" class="btn primary">저장</button>
+    </footer>
+  </div>
   <div id="pad" class="pad" hidden></div>
 </div>
 <script type="module" src="js/main.js"></script>

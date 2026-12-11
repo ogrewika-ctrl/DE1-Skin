@@ -17,6 +17,7 @@ const results = [];
 let failed = 0;
 
 async function scenario(name, opts, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=<part of a name> runs just those
   const { allowFailure, prepare, ...mockOpts } = opts;
   const mock = await startMock({ port: 0, skinPort: 0, skinDir: root, speed: 5, ...mockOpts });
   prepare?.(mock);
@@ -828,6 +829,92 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   assert.equal(mock.state.profiles[0].profile.steps.length, 3);
   assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9, 'the built-in profile is untouched');
   assert.equal(await page.locator('#phases .ph').count(), 3);
+});
+
+// Decaid's "Traditional lever machine": a classic pressure profile, sent with numbers as the API does.
+const BASIC = JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/basic-profiles.json'), 'utf8'));
+const numbers = (v) => (Array.isArray(v) ? v.map(numbers) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, numbers(x)]))
+  : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+const useLever = async (page, mock) => {
+  mock.state.workflow.profile = { version: '2', author: 'Decent', notes: '', beverage_type: 'espresso', ...numbers(BASIC.Traditional_lever_machine) };
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  await page.click('#profile');
+  await page.click('#sheet [data-act="edit-profile"]');
+  await page.waitForSelector('#simple:not([hidden])');
+};
+const slValue = (page, key) => page.locator(`#simple .sl-value[data-key="${key}"]`);
+const dragTo = async (page, key, fx, fy) => { // drag a slider's thumb to a point of its track (0–1 each way)
+  const thumb = await page.locator(`#simple .sl[data-key="${key}"] .sl-thumb`).boundingBox();
+  const track = await page.locator(`#simple .sl[data-key="${key}"]`).boundingBox();
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * fx, track.y + track.height * fy, { steps: 6 });
+  await page.mouse.up();
+};
+
+await scenario('a lever profile opens the simple editor with the classic panels', {}, async ({ page, mock }) => {
+  await useLever(page, mock);
+  assert.equal(await page.locator('#editor').isHidden(), true, 'not the advanced editor');
+  const titles = await page.locator('#sp-panels .sp-panel h3').allInnerTexts();
+  assert.deepEqual(titles.map((t) => t.trim()), ['1: 예열', '2: 올리고 유지', '3: 내리기', '4: 무게에서 정지']);
+  await expectText(page, '#simple [data-kind="pressure"].on', '압력');
+  const want = { 'pre.seconds': '20초', 'pre.flow': '8.0 mL/s', 'pre.pressure': '4.0 bar', 'hold.seconds': '8초', 'hold.goal': '9.0 bar', 'hold.limit': '끔', 'decline.seconds': '27초', 'decline.goal': '0.0 bar', weight: '36.0 g', temperature: '92.0°C' };
+  for (const [key, value] of Object.entries(want)) await expectText(page, slValue(page, key), value);
+  const box = async (sel) => page.locator(sel).first().boundingBox();
+  const holdGoal = await box('#simple .sl[data-key="hold.goal"]');
+  const holdTime = await box('#simple .sl[data-key="hold.seconds"]');
+  assert.ok(holdGoal.height > holdGoal.width, 'the goal slider stands upright');
+  assert.ok(holdTime.width > holdTime.height, 'the time slider lies flat');
+  const preFlow = await box('#simple .sl[data-key="pre.flow"]');
+  assert.ok(preFlow.width > preFlow.height, 'on a pressure profile the preinfusion flow lies flat');
+  const [graph, p1, p2, p3, p4] = [await box('#sp-graph'), await box('#sp-panels .sp-panel:nth-child(1)'), await box('#sp-panels .sp-panel:nth-child(2)'), await box('#sp-panels .sp-panel:nth-child(3)'), await box('#sp-panels .sp-panel:nth-child(4)')];
+  assert.ok(graph.y + graph.height <= p1.y, 'graph above the panels');
+  assert.ok(p1.x < p2.x && p2.x < p3.x && Math.abs(p1.y - p3.y) < 2, 'panels 1–3 in a row');
+  assert.ok(p4.y >= p3.y, 'panel 4 under or beside panel 3');
+  assert.equal(await page.inputValue('#sp-title'), 'Traditional lever machine (수정)');
+  await noOverflow(page);
+  await page.screenshot({ path: path.join(out, 'simple-editor.png') });
+  await page.click('#sp-cancel');
+  assert.equal(await page.locator('#simple').isHidden(), true);
+});
+
+await scenario('the simple editor\'s sliders, keypad and kind switch save new steps', {}, async ({ page, mock }) => {
+  await useLever(page, mock);
+  await dragTo(page, 'hold.goal', 0.5, -0.5);
+  await expectText(page, slValue(page, 'hold.goal'), '12.0 bar');
+  await dragTo(page, 'hold.seconds', 0.5, 0.5);
+  await expectText(page, slValue(page, 'hold.seconds'), '30초');
+  await slValue(page, 'hold.goal').click();
+  await pad(page, '8.5');
+  await expectText(page, slValue(page, 'hold.goal'), '8.5 bar');
+  await page.click('#sp-temp-up');
+  await expectText(page, slValue(page, 'temperature'), '92.5°C');
+  await page.fill('#sp-title', '내 레버');
+  await page.click('#sp-ok');
+  await expectText(page, '#profile b', '내 레버');
+  assert.equal(await page.locator('#simple').isHidden(), true);
+  const saved = mock.state.workflow.profile;
+  assert.equal(saved.legacy_profile_type, 'settings_2a');
+  assert.deepEqual(saved.steps.map((s) => [s.pump, s.seconds, s.pump === 'flow' ? s.flow : s.pressure]), [['flow', 2, 8], ['flow', 18, 8], ['pressure', 3, 8.5], ['pressure', 27, 8.5], ['pressure', 27, 0]]);
+  assert.ok(saved.steps.every((s) => s.temperature === 92.5));
+  // the saved profile opens simple again; switch it to flow, then hand it to the advanced editor
+  await page.click('#profile');
+  await page.click('#sheet [data-act="edit-profile"]');
+  await page.waitForSelector('#simple:not([hidden])');
+  await page.click('#simple [data-kind="flow"]');
+  await expectText(page, '#sp-panels .sp-panel:nth-child(2) h3', '2: 유지');
+  await expectText(page, slValue(page, 'hold.goal'), '2.0 mL/s');
+  await expectText(page, slValue(page, 'hold.limit'), '끔');
+  const preFlow = await page.locator('#simple .sl[data-key="pre.flow"]').boundingBox();
+  assert.ok(preFlow.height > preFlow.width, 'on a flow profile the preinfusion flow stands upright');
+  await page.click('#sp-advanced');
+  await page.waitForSelector('#editor:not([hidden])');
+  assert.equal(await page.locator('#simple').isHidden(), true);
+  assert.equal(await page.locator('#ed-list .ed-step').count(), 4);
+  await expectText(page, '#ed-list .ed-step:nth-child(3)', /3\. hold/);
+  assert.equal(await page.inputValue('#ed-title'), '내 레버');
 });
 
 await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {
