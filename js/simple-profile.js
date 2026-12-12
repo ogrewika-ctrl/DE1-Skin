@@ -76,6 +76,7 @@ export function switchKind(simple, kind) {
   simple.hold.limit = 0;
   simple.hold.range = DEFAULT_RANGE[kind];
   simple.decline.goal = FRESH[kind].decline;
+  delete simple.freeRise;
 }
 
 // ---- writing steps ----
@@ -103,14 +104,16 @@ export function buildSteps(simple) {
   const decline = simple.decline.seconds;
   if (simple.kind === 'pressure') {
     const pressure = (name, goal, seconds, transition) => makeStep(name, simple, 'pressure', goal, seconds, transition, { limiter });
+    // profiles made with the older rule rise without the flow limit ("forced rise without limit")
+    const rise = () => makeStep(simple.freeRise ? 'forced rise without limit' : 'forced rise', simple, 'pressure', simple.hold.goal, RISE_SECONDS, 'fast', { limiter: simple.freeRise ? null : limiter });
     if (hold > 0) {
-      if (hold > RISE_SECONDS) { steps.push(pressure('forced rise', simple.hold.goal, RISE_SECONDS, 'fast')); countStart++; }
+      if (hold > RISE_SECONDS) { steps.push(rise()); countStart++; }
       steps.push(pressure('rise and hold', simple.hold.goal, hold > RISE_SECONDS ? hold - RISE_SECONDS : hold, 'fast'));
     }
     if (decline > 0) {
-      const rise = hold < RISE_SECONDS && decline > RISE_SECONDS;
-      if (rise) { steps.push(pressure('forced rise', simple.hold.goal, RISE_SECONDS, 'fast')); countStart++; }
-      steps.push(pressure('decline', simple.decline.goal, rise ? decline - RISE_SECONDS : decline, 'smooth'));
+      const rising = hold < RISE_SECONDS && decline > RISE_SECONDS;
+      if (rising) { steps.push(rise()); countStart++; }
+      steps.push(pressure('decline', simple.decline.goal, rising ? decline - RISE_SECONDS : decline, 'smooth'));
     }
   } else if (hold > 0) {
     steps.push(makeStep('hold', simple, 'flow', simple.hold.goal, hold, 'fast', { limiter }));
@@ -172,6 +175,7 @@ function guess(profile) {
   const down = k < rest.length ? rest[k++] : null;
   if (k !== rest.length) return null;
   if (down) simple.decline = { seconds: num(down.seconds), goal: goalOf(down) };
+  if (kind === 'pressure' && limited && fasts.some((s) => isRise(s) && !limitOf(s))) simple.freeRise = true;
 
   if (kind === 'flow') {
     if (fasts.length !== (down ? 1 : 0)) return null;

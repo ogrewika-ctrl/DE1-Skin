@@ -154,3 +154,12 @@ test('steps with settings this editor cannot show are left to the advanced edito
   flow.steps[3].limiter.range = '0.3';
   assert.equal(S.readSimple(flow), null, 'two different limit ranges');
 });
+
+test('a pressure profile made with the older rule, rising without the flow limit, keeps that rise', () => {
+  const s = S.readSimple(BASIC.Best_overall_pressure_profile);
+  assert.ok(s, 'recognised');
+  assert.deepEqual([s.hold.seconds, s.hold.goal, s.hold.limit, s.decline.goal], [10, 8.4, 3.5, 6]);
+  const steps = S.buildSteps(s).steps;
+  assert.equal(steps[2].limiter, null, 'the rise stays unlimited');
+  assert.deepEqual(steps[3].limiter, { value: 3.5, range: 1 });
+});
