@@ -524,9 +524,45 @@ await scenario('a profile with many steps still fits the screen', {}, async ({ p
   }
 });
 
+const withNotes = (mock) => {
+  const leva = mock.state.profiles.find((p) => p.profile.title.includes('LM Leva'));
+  leva.profile.notes = 'Fill gently, soak at low pressure,\nthen ramp to 8 bar and decline.';
+};
+
+await scenario('the profile list shows the tapped profile\'s graph and notes before using it', { prepare: withNotes }, async ({ page, mock }) => {
+  const before = mock.state.workflow.profile.title;
+  await page.click('#profile');
+  await expectText(page, '#pp-title', before); // the current profile is shown first
+  await page.click('#sheet .item:has-text("LM Leva")');
+  await expectText(page, '#pp-title', "Damian's LM Leva");
+  await expectText(page, '#pp-notes', /soak at low pressure/);
+  assert.equal(await page.locator('#pp-notes').evaluate((n) => getComputedStyle(n).whiteSpace), 'pre-line');
+  await expectText(page, '#pp-facts', /88\.0°C/);
+  await expectText(page, '#pp-facts', /37\.0 g/);
+  await expectText(page, '#pp-facts', /단계 4개/);
+  await expectText(page, '#pp-facts', /약 45초/);
+  await expectText(page, '#pp-key', /압력[\s\S]*유량[\s\S]*온도 ÷10/);
+  assert.equal(mock.state.workflow.profile.title, before, 'looking does not load it');
+  const drawn = await page.locator('#pp-graph').evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+  assert.ok(drawn > 500, `graph drawn (${drawn} px)`);
+  const list = await page.locator('#sheet .list').boundingBox();
+  const pane = await page.locator('#pp').boundingBox();
+  assert.ok(pane.x >= list.x + list.width - 1, 'the pane sits right of the list');
+  const panel = await page.locator('#sheet .panel').evaluate((n) => { const r = n.getBoundingClientRect(); return [r.right, r.bottom, innerWidth, innerHeight]; });
+  assert.ok(panel[0] <= panel[2] && panel[1] <= panel[3], `panel fits the screen ${panel}`);
+  await page.screenshot({ path: path.join(out, 'profile-preview.png') });
+  await page.click('#sheet .item:has-text("Filter 3")');
+  await expectText(page, '#pp-notes', '설명이 없어요.');
+  await page.click('#sheet .item:has-text("LM Leva")');
+  await page.click('#pp-use');
+  await expectText(page, '#profile b', "Damian's LM Leva");
+  assert.equal(mock.state.workflow.profile.title, "Damian's LM Leva");
+});
+
 await scenario('picks another profile', {}, async ({ page, mock }) => {
   await page.click('#profile');
   await page.click('#sheet .item:has-text("LM Leva")');
+  await page.click('#sheet .item:has-text("LM Leva")'); // a second tap on the shown profile uses it
   await expectText(page, '#profile b', "Damian's LM Leva");
   await expectText(page, '#temp .value', /^88\.0/);
   await expectText(page, '#yield .value', /^37\.0/);
@@ -693,6 +729,7 @@ await scenario('a long profile list scrolls inside the screen and can be searche
   await page.fill('#list-search', 'profile 07');
   assert.equal(await page.locator('#sheet .item:visible').count(), 1);
   await page.click('#sheet .item:visible');
+  await page.click('#pp-use');
   await expectText(page, '#profile b', 'Extra Profile 07');
 });
 

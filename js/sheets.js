@@ -1,5 +1,8 @@
 // Pickers, menus and registration dialogs shown over the main screen.
 import { ROAST_LEVELS, profileTemperature, TOOLS, toolText, isSteamOn, chargingText, waterPercent } from './logic.js';
+import { drawPreview } from './chart.js';
+import { preview } from './profile-edit.js';
+import { readSimple } from './simple-profile.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -16,25 +19,58 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
   const item = (label, attrs, cls = '') => `<button type="button" class="item ${cls}" ${attrs}>${esc(label)}</button>`;
   const actions = (saveId) => `<div class="row"><button type="button" class="btn" data-act="cancel">취소</button><button type="button" class="btn primary" id="${saveId}">저장</button></div>`;
 
+  // The list on the left; the tapped profile's planned graph, notes and a few facts on the right.
+  // Tapping only shows a profile: "이 프로파일 쓰기", or a second tap on it, loads it.
   function pickProfile() {
     const s = store.state;
     const sorted = [...s.profiles].sort((a, b) => a.title.localeCompare(b.title));
-    const panel = open(`<h2>프로파일</h2>${
+    const panel = open(`<h2>프로파일</h2><div class="pp-body"><div class="pp-side">${
       sorted.length > 8 ? '<input id="list-search" type="search" placeholder="이름으로 찾기" autocomplete="off" autocapitalize="off">' : ''
     }<button type="button" class="btn" data-act="edit-profile">지금 프로파일 편집</button><div class="list">${
       sorted.map((p) => item(p.title, `data-id="${esc(p.id)}"`, p.id === s.profileId ? 'on' : '')).join('')
-    }</div>`);
+    }</div></div><section id="pp" class="pp"><h3 id="pp-title"></h3><div class="pp-graph"><canvas id="pp-graph"></canvas></div><p id="pp-key" class="pp-key"><i class="k-pressure"></i>압력 <i class="k-flow"></i>유량 <i class="k-temp"></i>온도 ÷10</p><p id="pp-facts" class="pp-facts"></p><p id="pp-notes" class="pp-notes"></p><div class="row"><button type="button" class="btn primary" id="pp-use">✓ 이 프로파일 쓰기</button></div></section></div>`, 'profiles');
+    let shown = null;
+    const show = (id) => {
+      const entry = s.profiles.find((p) => p.id === id);
+      if (!entry) return;
+      shown = id;
+      for (const b of panel.querySelectorAll('.list .item')) b.classList.toggle('looking', b.dataset.id === id);
+      const profile = entry.profile ?? {};
+      const kind = readSimple(profile)?.kind;
+      const temperature = profileTemperature(profile);
+      const weight = Number(profile.target_weight);
+      const view = preview(profile);
+      panel.querySelector('#pp-title').textContent = entry.title;
+      panel.querySelector('#pp-facts').textContent = [
+        `단계 ${profile.steps?.length ?? 0}개`,
+        view.total > 0 ? `약 ${Math.round(view.total)}초` : null,
+        temperature != null ? `${temperature.toFixed(1)}°C` : null,
+        weight > 0 ? `${weight.toFixed(1)} g에서 정지` : null,
+        kind === 'pressure' ? '압력 프로파일' : kind === 'flow' ? '유량 프로파일' : '고급 프로파일',
+      ].filter(Boolean).join(' · ');
+      const notes = String(profile.notes ?? '').trim();
+      const notesEl = panel.querySelector('#pp-notes');
+      notesEl.textContent = notes || '설명이 없어요.';
+      notesEl.classList.toggle('empty', !notes);
+      notesEl.scrollTop = 0;
+      panel.querySelector('#pp-use').disabled = false;
+      drawPreview(panel.querySelector('#pp-graph'), view);
+    };
+    const use = (id) => { close(); store.selectProfile(id); };
     panel.querySelector('#list-search')?.addEventListener('input', (e) => {
       const want = e.target.value.trim().toLowerCase();
       for (const b of panel.querySelectorAll('.item')) b.hidden = !b.textContent.toLowerCase().includes(want);
     });
     panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
+    show(s.profileId ?? sorted[0]?.id);
+    if (!shown) panel.querySelector('#pp-use').disabled = true;
     panel.addEventListener('click', (e) => {
       if (e.target.closest('[data-act="edit-profile"]')) { close(); return onEditProfile(); }
+      if (e.target.closest('#pp-use')) return shown && use(shown);
       const id = e.target.closest('.item')?.dataset.id;
       if (!id) return;
-      close();
-      store.selectProfile(id);
+      if (id === shown) return use(id);
+      show(id);
     });
   }
 

@@ -309,6 +309,22 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .sl-value { background: none; border: 0; padding: calc(var(--u) * .2) calc(var(--u) * .3); font-size: calc(var(--u) * 1.55); font-weight: 600; color: var(--c, var(--fg)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* a list row with a small remove button at its end */
+/* profile picker: list on the left, the tapped profile's graph and notes on the right */
+.panel.profiles { width: min(calc(var(--u) * 96), 100%); height: calc(100vh - var(--u) * 8); }
+.pp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 38fr 62fr; gap: calc(var(--u) * 1.6); }
+.pp-side { min-height: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); }
+.panel .item.looking { border-color: rgba(255, 255, 255, .45); }
+.pp { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1); padding-left: calc(var(--u) * 1.6); border-left: 1px solid var(--glass-edge); }
+.pp h3 { margin: 0; font-size: calc(var(--u) * 1.7); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-graph { flex: none; height: calc(var(--u) * 22); border-radius: calc(var(--u) * 1.2); background: rgba(0, 0, 0, .18); }
+.pp-graph canvas { width: 100%; height: 100%; display: block; }
+.pp-key { margin: 0; display: flex; align-items: center; gap: calc(var(--u) * .5); font-size: calc(var(--u) * 1.1); color: var(--dim); }
+.pp-key i { width: calc(var(--u) * 1.4); height: 3px; border-radius: 2px; margin-left: calc(var(--u) * .6); }
+.pp-key i:first-child { margin-left: 0; }
+.pp-key .k-pressure { background: #86f2ae; } .pp-key .k-flow { background: #86c8ff; } .pp-key .k-temp { background: #ffa196; }
+.pp-facts { margin: 0; font-size: calc(var(--u) * 1.25); color: var(--dim); }
+.pp-notes { flex: 1; min-height: 0; margin: 0; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: calc(var(--u) * 1.35); line-height: 1.5; -webkit-user-select: text; user-select: text; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+.pp-notes.empty { color: var(--dim); }
 .panel .item-row { flex: none; display: flex; gap: calc(var(--u) * .5); }
 .panel .item-row .item:first-child { flex: 1; min-width: 0; }
 .panel .item.remove, .panel .btn.danger { color: #ffb4a8; }
