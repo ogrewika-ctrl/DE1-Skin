@@ -180,7 +180,7 @@ export function mountUi(root, store, handlers = {}) {
       const gap = Math.min(1, series[n - 1].t - series[n - 2].t);
       shown = reveal(series, series[n - 1].t - gap + Math.min(gap, (now() - arrivedAt) / 1000));
     }
-    const axis = axisMax(shown.length ? shown[shown.length - 1].t : 0);
+    const axis = axisMax(shown.length ? shown[shown.length - 1].t : 0, running);
     attr(el.chart, 'data-axis', axis.toFixed(1));
     const fx = el.app.dataset.fx !== 'off';
     attr(el.chart, 'data-live', String(fx && running));

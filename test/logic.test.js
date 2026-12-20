@@ -185,6 +185,19 @@ test('tempScale keeps 80–100 for hot shots and widens to 0–100 when a shot r
   assert.deepEqual(L.tempScale([{ temp: null }, {}]), { min: 80, max: 100 });
 });
 
+test('while the shot runs, the time axis starts squeezing once the trace reaches two thirds of the width', () => {
+  assert.equal(L.axisMax(0, true), 30);
+  assert.equal(L.axisMax(20, true), 30);
+  assert.equal(L.axisMax(30, true), 45);
+  assert.equal(L.axisMax(40, true), 60);
+  for (let t = 20; t < 120; t += 0.25) assert.ok(Math.abs(t / L.axisMax(t, true) - 2 / 3) < 1e-9, `at ${t}s`);
+});
+
+test('a finished shot fills the width again', () => {
+  assert.equal(L.axisMax(40, false), 40);
+  assert.equal(L.axisMax(40), 40);
+});
+
 test('the time axis shrinks smoothly so the trace never passes its right edge', () => {
   assert.equal(L.axisMax(0), 30);
   assert.equal(L.axisMax(29.9), 30);

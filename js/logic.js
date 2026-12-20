@@ -142,9 +142,10 @@ export function createPhaseTracker(stepNames) {
   };
 }
 
-// The time axis shows 30 s until the shot is longer, then ends exactly at the newest sample: the trace is squeezed, never cut off.
-export function axisMax(tSeconds) {
-  return Math.max(30, tSeconds);
+// The time axis shows 30 s until the shot is longer. While the shot runs, the trace stops at two thirds of the width
+// and the earlier part is squeezed from there on, so it never runs into the edge; a finished shot fills the width.
+export function axisMax(tSeconds, running = false) {
+  return Math.max(30, running ? tSeconds * 1.5 : tSeconds);
 }
 
 // The left scale (bar, mL/s, g/s) ends at 10 for an ordinary shot and grows in steps of 2 when a reading goes above it.
