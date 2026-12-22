@@ -3,7 +3,7 @@ import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, boundaries, axisMax, top: TOP = 10, fill = false, live = false }) {
+export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -36,7 +36,6 @@ export function drawChart(canvas, { series, boundaries, axisMax, top: TOP = 10, 
     ctx.globalAlpha = 1;
   }
   ctx.fillStyle = COLORS.text; ctx.textAlign = 'center';
-  const tick = axisMax > 60 ? 10 : 5;
   for (let t = 0; t <= axisMax + 0.001; t += tick) ctx.fillText(`${t}s`, x(t), h - bottom / 2);
 
   ctx.strokeStyle = COLORS.text; ctx.setLineDash([4, 4]);

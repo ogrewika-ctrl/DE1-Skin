@@ -125,3 +125,11 @@ test('limits match the classic app: volume 1023, exit pressure 11, exit flow 6, 
   E.writeLimit(p, 'target_volume', '5000'); assert.equal(p.target_volume, 2000);
   E.writeLimit(p, 'target_weight', '5000'); assert.equal(p.target_weight, 2000);
 });
+
+test('copyTitle finds a free name and does not pile up suffixes', () => {
+  const list = (...titles) => titles.map((title) => ({ title }));
+  assert.equal(E.copyTitle(list('Lever'), 'Lever'), 'Lever (수정)');
+  assert.equal(E.copyTitle(list('Lever', 'Lever (수정)'), 'Lever'), 'Lever (수정 2)');
+  assert.equal(E.copyTitle(list('Lever', 'Lever (수정)'), 'Lever (수정)'), 'Lever (수정 2)');
+  assert.equal(E.copyTitle(list('Lever', 'Lever (수정)', 'Lever (수정 2)'), 'Lever (수정 2)'), 'Lever (수정 3)');
+});

@@ -12,6 +12,7 @@ const step = (name, temperature, pump, value, seconds) => ({
   name, pump, transition: 'fast', exit: null, volume: 0, seconds, weight: 0, temperature, sensor: 'coffee',
   [pump === 'flow' ? 'flow' : 'pressure']: value, limiter: null,
 });
+const content = (p) => JSON.stringify([p.beverage_type, p.steps, p.tank_temperature, p.target_weight, p.target_volume, p.target_volume_count_start]);
 const profile = (title, temp, steps, weight) => ({
   version: '2', title, author: 'Decent', notes: '', beverage_type: 'espresso',
   steps: steps.map(([n, p, v, s]) => step(n, temp, p, v, s)), target_volume: 0, target_weight: weight, target_volume_count_start: 0, tank_temperature: 0,
@@ -146,11 +147,14 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       if (!rec) return [404, { error: 'not found' }];
       if (rec.isDefault) return [400, { error: 'Cannot modify default profile content' }];
       if (!body?.profile?.title || !Array.isArray(body.profile.steps)) return [400, { error: 'invalid profile' }];
+      if (state.profiles.some((x) => x !== rec && content(x.profile) === content(body.profile))) return [400, { error: 'Profile already exists' }];
       rec.profile = body.profile;
       return [200, rec];
     }
     if (p === '/profiles' && method === 'POST') {
       if (!body?.profile?.title || !Array.isArray(body.profile.steps)) return [400, { error: 'invalid profile' }];
+      const same = state.profiles.find((x) => content(x.profile) === content(body.profile));
+      if (same) return [201, same]; // as Decaid: the id is a hash of the content without the name, so an equal profile is not stored twice
       const rec = { id: `profile:new-${state.profiles.length + 1}`, profile: body.profile, parentId: body.parentId ?? null, isDefault: false, visibility: 'visible' };
       state.profiles.push(rec);
       return [201, rec];

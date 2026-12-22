@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, reveal, TOOLS, toolSummary, clockText, waterPercent, shotGlow, driftRate, scaleTop } from './logic.js';
+import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, shotGlow, driftRate, scaleTop } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -180,13 +180,14 @@ export function mountUi(root, store, handlers = {}) {
       const gap = Math.min(1, series[n - 1].t - series[n - 2].t);
       shown = reveal(series, series[n - 1].t - gap + Math.min(gap, (now() - arrivedAt) / 1000));
     }
-    const axis = axisMax(shown.length ? shown[shown.length - 1].t : 0, running);
+    const last = shown.length ? shown[shown.length - 1].t : 0;
+    const axis = axisMax(last, running);
     attr(el.chart, 'data-axis', axis.toFixed(1));
     const fx = el.app.dataset.fx !== 'off';
     attr(el.chart, 'data-live', String(fx && running));
     const top = scaleTop(series);   // from everything measured, not only what is revealed, so it does not hop mid-frame
     attr(el.chart, 'data-top', String(top));
-    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis, top, fill: fx, live: fx && running });
+    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis, tick: timeTick(last), top, fill: fx, live: fx && running });
   }
   function glide() {
     if (gliding) return;

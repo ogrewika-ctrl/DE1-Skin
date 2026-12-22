@@ -15,9 +15,12 @@ fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const results = [];
 let failed = 0;
+let seen = 0;
+const [shard, shards] = (process.env.SHARD ?? '1/1').split('/').map(Number);
 
 async function scenario(name, opts, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=<part of a name> runs just those
+  if (seen++ % shards !== shard - 1) return; // SHARD=1/3 runs every third scenario, so parts can run side by side
   const { allowFailure, prepare, ...mockOpts } = opts;
   const mock = await startMock({ port: 0, skinPort: 0, skinDir: root, speed: 5, ...mockOpts });
   prepare?.(mock);
@@ -26,7 +29,7 @@ async function scenario(name, opts, fn) {
   // A missing key in the key-value store answers 404 by design; everything else must load.
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('response', (r) => {
-    const expected = (r.status() === 404 && /\/store\//.test(r.url())) || (r.status() === 500 && opts.allowFailure) || (r.status() === 401 && opts.protect);
+    const expected = (r.status() === 404 && /\/store\//.test(r.url())) || (r.status() === 500 && opts.allowFailure) || (r.status() === 401 && opts.protect) || (r.status() === 400 && opts.refusesEqual && /\/profiles\//.test(r.url()));
     if (r.status() >= 400 && !expected) errors.push(`${r.status()} ${r.url()}`);
   });
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -782,7 +785,7 @@ await scenario('a grinder step can be a decimal, typed with a dot or a comma', {
 
 const openEditor = async (page) => {
   await page.click('#profile');
-  await page.click('#sheet [data-act="edit-profile"]');
+  await page.click('#pp-copy');
   await page.waitForSelector('#editor:not([hidden])');
 };
 const knob = (page, name) => page.locator(`#editor [data-knob="${name}"]`);
@@ -852,7 +855,7 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   // a built-in profile cannot be overwritten
   await page.fill('#ed-title', 'Turbo Shot');
   await page.click('#ed-ok');
-  await expectText(page, '#ed-error', /기본 프로파일/);
+  await expectText(page, '#ed-error', /다른 이름/);
   await page.fill('#ed-title', '내 터보');
   await page.click('#ed-ok');
   await expectText(page, '#profile b', '내 터보');
@@ -874,11 +877,13 @@ const numbers = (v) => (Array.isArray(v) ? v.map(numbers) : v && typeof v === 'o
   ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, numbers(x)]))
   : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v);
 const useLever = async (page, mock) => {
-  mock.state.workflow.profile = { version: '2', author: 'Decent', notes: '', beverage_type: 'espresso', ...numbers(BASIC.Traditional_lever_machine) };
+  const profile = { version: '2', author: 'Decent', notes: '', beverage_type: 'espresso', ...numbers(BASIC.Traditional_lever_machine) };
+  mock.state.profiles.push({ id: 'lever', profile, isDefault: true });
+  mock.state.workflow.profile = structuredClone(profile);
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
   await page.click('#profile');
-  await page.click('#sheet [data-act="edit-profile"]');
+  await page.click('#pp-copy');
   await page.waitForSelector('#simple:not([hidden])');
 };
 const slValue = (page, key) => page.locator(`#simple .sl-value[data-key="${key}"]`);
@@ -938,7 +943,7 @@ await scenario('the simple editor\'s sliders, keypad and kind switch save new st
   assert.ok(saved.steps.every((s) => s.temperature === 92.5));
   // the saved profile opens simple again; switch it to flow, then hand it to the advanced editor
   await page.click('#profile');
-  await page.click('#sheet [data-act="edit-profile"]');
+  await page.click('#pp-edit');
   await page.waitForSelector('#simple:not([hidden])');
   await page.click('#simple [data-kind="flow"]');
   await expectText(page, '#sp-panels .sp-panel:nth-child(2) h3', '2: 유지');
@@ -957,6 +962,48 @@ await scenario('the simple editor\'s sliders, keypad and kind switch save new st
   await page.click('#ed-ok');
   await until(async () => mock.state.workflow.profile.steps.some((s) => s.name === '새 단계'), 'saved with the added step');
   assert.equal(mock.state.workflow.profile.legacy_profile_type, undefined);
+});
+
+const withOwn = (mock) => {
+  const own = structuredClone(mock.state.profiles[0]);
+  own.id = 'own'; own.isDefault = false; own.profile.title = '내 원본'; own.profile.steps[0].seconds = 11;
+  mock.state.profiles.push(own);
+};
+await scenario('beside the use button: change your own profile, or copy it and leave the original alone', { prepare: withOwn, refusesEqual: true }, async ({ page, mock }) => {
+  await page.click('#profile');
+  assert.equal(await page.locator('#pp-edit').isVisible(), false, 'a built-in profile can only be copied');
+  assert.equal(await page.locator('#pp-copy').isVisible(), true);
+  await page.click('#sheet .item:has-text("내 원본")');
+  const [edit, copy, use] = await Promise.all(['#pp-edit', '#pp-copy', '#pp-use'].map((q) => page.locator(q).boundingBox()));
+  assert.ok(edit.x < copy.x && copy.x < use.x && Math.abs(edit.y - use.y) < 3, 'one row, use last');
+  await page.screenshot({ path: path.join(out, 'profile-edit-buttons.png') });
+  const before = JSON.stringify(mock.state.profiles.find((p) => p.id === 'own').profile);
+  // copy a profile that is not the one in use
+  await page.click('#pp-copy');
+  await page.waitForSelector('#editor:not([hidden])');
+  await expectText(page, '#editor h2', '복사해서 수정');
+  assert.equal(await page.inputValue('#ed-title'), '내 원본 (수정)');
+  await page.click('#ed-add');
+  await page.click('#ed-ok');
+  await expectText(page, '#profile b', '내 원본 (수정)');
+  assert.equal(JSON.stringify(mock.state.profiles.find((p) => p.id === 'own').profile), before, 'the original is untouched');
+  assert.equal(mock.state.profiles.length, 5);
+  // change the original itself
+  await page.click('#profile');
+  await page.locator('#sheet .item', { hasText: /^내 원본$/ }).click();
+  await page.click('#pp-edit');
+  await page.waitForSelector('#editor:not([hidden])');
+  await expectText(page, '#editor h2', '원본 수정');
+  assert.equal(await page.inputValue('#ed-title'), '내 원본');
+  // the very same change as in the copy: Decaid keeps no two profiles with equal content, and the editor says so
+  await page.click('#ed-add');
+  await page.click('#ed-ok');
+  await expectText(page, '#ed-error', /값이 똑같은/);
+  await page.click('#ed-add');
+  await page.click('#ed-ok');
+  await expectText(page, '#profile b', /^내 원본$/);
+  assert.equal(mock.state.profiles.length, 5, 'no new copy');
+  assert.equal(mock.state.profiles.find((p) => p.id === 'own').profile.steps.length, 5);
 });
 
 await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {

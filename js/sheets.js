@@ -6,6 +6,10 @@ import { readSimple } from './simple-profile.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+const icon = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const PENCIL = icon('<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13.5 6.500l4 4"/>');
+const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
+
 export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
@@ -26,9 +30,9 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const sorted = [...s.profiles].sort((a, b) => a.title.localeCompare(b.title));
     const panel = open(`<h2>프로파일</h2><div class="pp-body"><div class="pp-side">${
       sorted.length > 8 ? '<input id="list-search" type="search" placeholder="이름으로 찾기" autocomplete="off" autocapitalize="off">' : ''
-    }<button type="button" class="btn" data-act="edit-profile">지금 프로파일 편집</button><div class="list">${
+    }<div class="list">${
       sorted.map((p) => item(p.title, `data-id="${esc(p.id)}"`, p.id === s.profileId ? 'on' : '')).join('')
-    }</div></div><section id="pp" class="pp"><h3 id="pp-title"></h3><div class="pp-graph"><canvas id="pp-graph"></canvas></div><p id="pp-key" class="pp-key"><i class="k-pressure"></i>압력 <i class="k-flow"></i>유량 <i class="k-temp"></i>온도 ÷10</p><p id="pp-facts" class="pp-facts"></p><p id="pp-notes" class="pp-notes"></p><div class="row"><button type="button" class="btn primary" id="pp-use">✓ 이 프로파일 쓰기</button></div></section></div>`, 'profiles');
+    }</div></div><section id="pp" class="pp"><h3 id="pp-title"></h3><div class="pp-graph"><canvas id="pp-graph"></canvas></div><p id="pp-key" class="pp-key"><i class="k-pressure"></i>압력 <i class="k-flow"></i>유량 <i class="k-temp"></i>온도 ÷10</p><p id="pp-facts" class="pp-facts"></p><p id="pp-notes" class="pp-notes"></p><div class="row pp-do"><button type="button" class="btn" id="pp-edit">${PENCIL}원본 수정</button><button type="button" class="btn" id="pp-copy">${COPY}복사해서 수정</button><button type="button" class="btn primary" id="pp-use">✓ 이 프로파일 쓰기</button></div></section></div>`, 'profiles');
     let shown = null;
     const show = (id) => {
       const entry = s.profiles.find((p) => p.id === id);
@@ -53,7 +57,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       notesEl.textContent = notes || '설명이 없어요.';
       notesEl.classList.toggle('empty', !notes);
       notesEl.scrollTop = 0;
-      panel.querySelector('#pp-use').disabled = false;
+      panel.querySelector('#pp-edit').hidden = entry.isDefault; // Decaid does not let a built-in profile be changed
       drawPreview(panel.querySelector('#pp-graph'), view);
     };
     const use = (id) => { close(); store.selectProfile(id); };
@@ -63,9 +67,10 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
     panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
     show(s.profileId ?? sorted[0]?.id);
-    if (!shown) panel.querySelector('#pp-use').disabled = true;
+    if (!shown) for (const b of panel.querySelectorAll('.pp-do .btn')) b.disabled = true;
     panel.addEventListener('click', (e) => {
-      if (e.target.closest('[data-act="edit-profile"]')) { close(); return onEditProfile(); }
+      const edit = e.target.closest('#pp-edit, #pp-copy');
+      if (edit) { close(); return shown && onEditProfile(shown, edit.id === 'pp-copy'); }
       if (e.target.closest('#pp-use')) return shown && use(shown);
       const id = e.target.closest('.item')?.dataset.id;
       if (!id) return;

@@ -116,11 +116,6 @@ test('phase tracker tolerates a frame beyond the named steps', () => {
   assert.equal(t.phases()[3].name, '단계 4');
 });
 
-test('axisMax starts at 30', () => {
-  assert.equal(L.axisMax(0), 30);
-  assert.equal(L.axisMax(29.9), 30);
-});
-
 const { machineStatus } = await import('../js/logic.js');
 test('machineStatus: a waking DE1 (idle + preparingForShot) is warming up, not ready', () => {
   const s = machineStatus({ connected: true, state: 'idle', substate: 'preparingForShot' });
@@ -185,25 +180,19 @@ test('tempScale keeps 80–100 for hot shots and widens to 0–100 when a shot r
   assert.deepEqual(L.tempScale([{ temp: null }, {}]), { min: 80, max: 100 });
 });
 
-test('while the shot runs, the time axis starts squeezing once the trace reaches two thirds of the width', () => {
-  assert.equal(L.axisMax(0, true), 30);
-  assert.equal(L.axisMax(20, true), 30);
-  assert.equal(L.axisMax(30, true), 45);
-  assert.equal(L.axisMax(40, true), 60);
-  for (let t = 20; t < 120; t += 0.25) assert.ok(Math.abs(t / L.axisMax(t, true) - 2 / 3) < 1e-9, `at ${t}s`);
+test('the live time axis follows Streamline: the trace always fills 93% of the width, from the first seconds on', () => {
+  for (const t of [2, 10, 29, 60, 120]) assert.ok(Math.abs(t / L.axisMax(t, true) - 0.93) < 1e-9, `at ${t}s`);
+  assert.ok(L.axisMax(0, true) > 0, 'never a zero-wide axis');
 });
 
-test('a finished shot fills the width again', () => {
-  assert.equal(L.axisMax(40, false), 40);
-  assert.equal(L.axisMax(40), 40);
+test('a finished shot fills the whole width, short or long', () => {
+  assert.equal(L.axisMax(18), 18);
+  assert.equal(L.axisMax(47, false), 47);
+  assert.ok(L.axisMax(0) > 0);
 });
 
-test('the time axis shrinks smoothly so the trace never passes its right edge', () => {
-  assert.equal(L.axisMax(0), 30);
-  assert.equal(L.axisMax(29.9), 30);
-  assert.equal(L.axisMax(30.4), 30.4);
-  assert.equal(L.axisMax(47), 47);
-  for (let t = 0; t < 120; t += 0.25) assert.ok(L.axisMax(t) >= t);
+test('time labels are spaced as in Streamline', () => {
+  assert.deepEqual([5, 14.9, 15, 59, 60, 99, 100, 150].map(L.timeTick), [1, 1, 5, 5, 20, 20, 30, 30]);
 });
 
 test('waterPercent uses the calibrated height of a full tank when there is one', () => {

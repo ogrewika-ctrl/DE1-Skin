@@ -2,7 +2,7 @@
 // and four panels of sliders below (preinfuse, hold, decline, stop at weight).
 // The goal of the profile's kind stands upright; times and limits lie flat, as in Insight.
 import * as S from './simple-profile.js';
-import { preview, startTitle } from './profile-edit.js';
+import { preview } from './profile-edit.js';
 import { drawPreview } from './chart.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -29,6 +29,7 @@ const TIMED_BY = { 'pre.flow': 'pre.seconds', 'pre.pressure': 'pre.seconds', 'ho
 export function createSimpleEditor(root, store, pad, { onAdvanced }) {
   let base = null;   // the profile as it came, for everything the simple values do not cover
   let simple = null; // the values being edited
+  let target = {};   // { sourceId, copy }: which profile was opened and whether to leave it alone
   const labels = {};
   const $ = (sel) => root.querySelector(sel);
 
@@ -115,7 +116,7 @@ export function createSimpleEditor(root, store, pad, { onAdvanced }) {
       return update();
     }
     if (t.closest('#sp-advanced')) {
-      const handed = { profile: { ...S.applySimple(base, simple), title: $('#sp-title').value }, title: $('#sp-title').value };
+      const handed = { profile: { ...S.applySimple(base, simple), title: $('#sp-title').value }, title: $('#sp-title').value, target };
       close();
       return onAdvanced(handed);
     }
@@ -128,7 +129,7 @@ export function createSimpleEditor(root, store, pad, { onAdvanced }) {
   async function save() {
     const ok = $('#sp-ok');
     ok.disabled = true;
-    const res = await store.saveProfile({ ...S.applySimple(base, simple), title: $('#sp-title').value });
+    const res = await store.saveProfile({ ...S.applySimple(base, simple), title: $('#sp-title').value }, target);
     ok.disabled = false;
     if (res.ok) return close();
     $('#sp-error').textContent = res.error;
@@ -141,14 +142,16 @@ export function createSimpleEditor(root, store, pad, { onAdvanced }) {
     root.hidden = true;
   }
 
-  // Returns false when the current profile is not a classic pressure or flow profile.
-  function open() {
-    const profile = store.state.workflow?.profile;
+  // Returns false when the profile is not a classic pressure or flow profile.
+  function open(from) {
+    const { profile } = from;
     const read = S.readSimple(profile);
     if (!read) return false;
     base = JSON.parse(JSON.stringify(profile));
     simple = read;
-    $('#sp-title').value = startTitle(store, base.title);
+    target = from.target;
+    $('h2').textContent = target.copy ? '복사해서 수정' : '원본 수정';
+    $('#sp-title').value = from.title;
     $('#sp-error').textContent = '';
     root.hidden = false;
     build();

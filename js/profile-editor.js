@@ -39,6 +39,7 @@ const EXIT_LABEL = { pressure_over: '압력이<br>이상', pressure_under: '압�
 export function createProfileEditor(root, store, pad) {
   let draft = null;     // the profile being edited (a private copy)
   let at = 0;           // selected step
+  let target = {};      // { sourceId, copy }: which profile was opened and whether to leave it alone
   let tab = 'steps';
   let repeatDelay = null;
   let repeatEvery = null;
@@ -165,7 +166,7 @@ export function createProfileEditor(root, store, pad) {
     draft.title = $('#ed-title').value;
     // Reshaped beyond the classic pressure / flow rules, the profile no longer claims to be one.
     if (!readSimple(draft)) delete draft.legacy_profile_type;
-    const res = await store.saveProfile(draft);
+    const res = await store.saveProfile(draft, target);
     ok.disabled = false;
     if (res.ok) return close();
     $('#ed-error').textContent = res.error;
@@ -178,14 +179,16 @@ export function createProfileEditor(root, store, pad) {
     root.hidden = true;
   }
 
-  // `from` lets another editor hand over its draft and title (the simple editor's "고급 편집으로").
-  function open(from = null) {
-    const profile = from?.profile ?? store.state.workflow?.profile;
+  // from = { profile, title, target }: from the profile list, or a draft handed over by the simple editor ("고급 편집으로").
+  function open(from) {
+    const { profile } = from;
     if (!profile?.steps?.length) return;
     draft = JSON.parse(JSON.stringify(profile));
     at = 0;
     tab = 'steps';
-    $('#ed-title').value = from?.title ?? E.startTitle(store, draft.title);
+    target = from.target;
+    $('h2').textContent = target.copy ? '복사해서 수정' : '원본 수정';
+    $('#ed-title').value = from.title;
     $('#ed-error').textContent = '';
     root.hidden = false;
     render();

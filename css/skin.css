@@ -325,6 +325,10 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .pp-facts { margin: 0; font-size: calc(var(--u) * 1.25); color: var(--dim); }
 .pp-notes { flex: 1; min-height: 0; margin: 0; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: calc(var(--u) * 1.35); line-height: 1.5; -webkit-user-select: text; user-select: text; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
 .pp-notes.empty { color: var(--dim); }
+.pp-do { flex: none; }
+.pp-do .btn { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); white-space: nowrap; }
+.pp-do .btn[hidden] { display: none; }
+.pp-do svg { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); }
 .panel .item-row { flex: none; display: flex; gap: calc(var(--u) * .5); }
 .panel .item-row .item:first-child { flex: 1; min-width: 0; }
 .panel .item.remove, .panel .btn.danger { color: #ffb4a8; }

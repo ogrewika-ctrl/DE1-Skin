@@ -371,7 +371,7 @@ test('saveProfile stores an edited default profile as a new one and selects it',
 
 test('saveProfile updates a profile of your own in place when the name is kept', async (t) => {
   const { store, mock } = await setup(t);
-  await store.saveProfile(edited(store, (p) => { p.title = 'Mine'; }));
+  await store.saveProfile(edited(store, (p) => { p.title = 'Mine'; p.steps[0].seconds = 11; }));
   const res = await store.saveProfile(edited(store, (p) => { p.steps[0].seconds = 9; }));
   assert.deepEqual(res, { ok: true });
   assert.equal(mock.state.profiles.length, 4, 'no second copy');
@@ -387,6 +387,61 @@ test('saveProfile refuses to overwrite a built-in profile or to reuse another na
   assert.match((await store.saveProfile(edited(store, (p) => { p.title = '  '; }))).error, /이름/);
   assert.equal(mock.state.profiles.length, 3);
   assert.equal(mock.state.workflow.profile.steps[1].pressure, 9);
+});
+
+test('changing only the name of your own profile renames it', async (t) => {
+  const { store, mock } = await setup(t);
+  await store.saveProfile(edited(store, (p) => { p.title = 'Mine'; p.steps[0].seconds = 11; }));
+  const mine = store.state.profileId;
+  assert.deepEqual(await store.saveProfile(edited(store, (p) => { p.title = 'Renamed'; }), { sourceId: mine }), { ok: true });
+  assert.deepEqual(mock.state.profiles.slice(3).map((p) => p.profile.title), ['Renamed']);
+  assert.deepEqual(store.state.profiles.slice(3).map((p) => p.title), ['Renamed']);
+  assert.match((await store.saveProfile(edited(store, (p) => { p.title = 'Filter 3'; }), { sourceId: mine })).error, /이미/);
+});
+
+test('saveProfile as a copy leaves your own original alone and refuses its name', async (t) => {
+  const { store, mock } = await setup(t);
+  await store.saveProfile(edited(store, (p) => { p.title = 'Mine'; p.steps[0].seconds = 11; }));
+  const mine = store.state.profileId;
+  const seconds = mock.state.profiles.at(-1).profile.steps[0].seconds;
+  const change = (title) => edited(store, (p) => { p.title = title; p.steps[0].seconds = 9; });
+  assert.match((await store.saveProfile(change('Mine'), { sourceId: mine, copy: true })).error, /다른 이름/);
+  assert.equal(mock.state.profiles.length, 4);
+  assert.deepEqual(await store.saveProfile(change('Mine (수정)'), { sourceId: mine, copy: true }), { ok: true });
+  assert.equal(mock.state.profiles.length, 5);
+  assert.equal(mock.state.profiles[3].profile.steps[0].seconds, seconds, 'the original keeps its steps');
+  assert.equal(mock.state.profiles[4].parentId, mine);
+});
+
+test('a copy with nothing changed is refused: Decaid would hand the original back instead of storing it', async (t) => {
+  const { store, mock } = await setup(t);
+  const res = await store.saveProfile(edited(store, (p) => { p.title = 'Same'; }), { sourceId: store.state.profileId, copy: true });
+  assert.match(res.error, /값이 똑같은/);
+  assert.equal(mock.state.profiles.length, 3);
+  assert.equal(store.state.profiles.length, 3, 'no made-up entry in the list');
+});
+
+test('saveProfile changes the profile that was opened, not the one in use', async (t) => {
+  const { store, mock } = await setup(t);
+  await store.saveProfile(edited(store, (p) => { p.title = 'Mine'; p.steps[0].seconds = 11; }));
+  const mine = store.state.profileId;
+  await store.saveProfile(edited(store, (p) => { p.title = 'Other'; p.steps[0].seconds = 12; }), { sourceId: mine, copy: true });
+  const profile = structuredClone(store.state.profiles.find((p) => p.id === mine).profile);
+  profile.steps[0].seconds = 9;
+  assert.deepEqual(await store.saveProfile(profile, { sourceId: mine }), { ok: true });
+  assert.equal(mock.state.profiles.length, 5, 'no extra copy');
+  assert.equal(mock.state.profiles[3].profile.steps[0].seconds, 9);
+  assert.notEqual(mock.state.profiles[4].profile.steps[0].seconds, 9, 'the one that was in use is untouched');
+});
+
+test('of two profiles with one name, the one whose steps are in use counts as current', async (t) => {
+  const { store, mock } = await setup(t);
+  const twin = structuredClone(mock.state.profiles[0]);
+  twin.id = 'twin'; twin.profile.steps[0].seconds = 17;
+  mock.state.profiles.push(twin);
+  await store.load();
+  await store.selectProfile('twin');
+  assert.equal(store.state.profileId, 'twin');
 });
 
 test('removeGrinder hides it, and clears the workflow when it was the one in use', async (t) => {

@@ -4,6 +4,7 @@ import { mountUi } from './ui.js';
 import { createSheets } from './sheets.js';
 import { createProfileEditor } from './profile-editor.js';
 import { createSimpleEditor } from './simple-editor.js';
+import { copyTitle } from './profile-edit.js';
 import { createNumpad } from './numpad.js';
 import { dyeUrl } from './logic.js';
 
@@ -92,7 +93,18 @@ const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
 // A classic pressure or flow profile opens in the simple editor; anything else in the advanced one.
 const simpleEditor = createSimpleEditor(root.querySelector('#simple'), store, pad, { onAdvanced: (handed) => editor.open(handed) });
-const editProfile = () => { if (!simpleEditor.open()) editor.open(); };
+// The profile in use is edited as it stands, with the temperature set on the main screen; any other as it is stored.
+const editProfile = (id, copy) => {
+  const { profiles, profileId, workflow } = store.state;
+  const entry = profiles.find((p) => p.id === id);
+  if (!entry) return;
+  const from = {
+    profile: id === profileId ? workflow.profile : entry.profile,
+    title: copy ? copyTitle(profiles, entry.title) : entry.title,
+    target: { sourceId: id, copy },
+  };
+  if (!simpleEditor.open(from)) editor.open(from);
+};
 const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editProfile, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),

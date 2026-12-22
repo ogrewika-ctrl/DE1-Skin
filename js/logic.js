@@ -142,10 +142,15 @@ export function createPhaseTracker(stepNames) {
   };
 }
 
-// The time axis shows 30 s until the shot is longer. While the shot runs, the trace stops at two thirds of the width
-// and the earlier part is squeezed from there on, so it never runs into the edge; a finished shot fills the width.
+// The time axis as in Streamline: while a shot runs its trace always reaches 93% of the width, from the first seconds on;
+// a finished shot fills the width.
+const LIVE_WIDTH = 0.93;
 export function axisMax(tSeconds, running = false) {
-  return Math.max(30, running ? tSeconds * 1.5 : tSeconds);
+  return Math.max(0.5, tSeconds) / (running ? LIVE_WIDTH : 1);
+}
+// Seconds between two time labels, also as in Streamline.
+export function timeTick(tSeconds) {
+  return tSeconds < 15 ? 1 : tSeconds < 60 ? 5 : tSeconds < 100 ? 20 : 30;
 }
 
 // The left scale (bar, mL/s, g/s) ends at 10 for an ordinary shot and grows in steps of 2 when a reading goes above it.

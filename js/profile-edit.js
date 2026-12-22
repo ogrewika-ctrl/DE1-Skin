@@ -157,13 +157,12 @@ export function preview(profile) {
   return out;
 }
 
-// The name an edit starts under. A built-in profile cannot be overwritten, so its edit gets a new name.
-export function startTitle(store, title = '') {
-  const current = store.state.profiles.find((p) => p.id === store.state.profileId);
-  if (current && !current.isDefault) return title;
-  const taken = new Set(store.state.profiles.map((p) => p.title));
-  let next = `${title} (수정)`;
-  for (let n = 2; taken.has(next); n++) next = `${title} (수정 ${n})`;
+// A free name for an edited copy: "이름 (수정)", then "(수정 2)" and so on, also when the source is such a copy itself.
+export function copyTitle(profiles, title = '') {
+  const base = title.replace(/ \(수정(?: \d+)?\)$/, '');
+  const taken = new Set(profiles.map((p) => p.title));
+  let next = `${base} (수정)`;
+  for (let n = 2; taken.has(next); n++) next = `${base} (수정 ${n})`;
   return next;
 }
 

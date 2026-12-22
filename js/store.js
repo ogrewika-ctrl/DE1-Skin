@@ -56,10 +56,19 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   const context = () => state.workflow.context ?? (state.workflow.context = {});
   const grinderStep = () => state.grinders.find((g) => g.id === context().grinderId)?.step ?? 0.5;
 
+  // Decaid can hold two profiles with one name (an edited one and its re-imported original): the steps tell which is in use.
+  // The temperature may have been shifted on the main screen, so it is compared first but not required.
+  function currentAmong(named, profile) {
+    if (named.length < 2) return named[0];
+    const shape = (p, heat) => JSON.stringify((p?.steps ?? []).map((s) => [s.name, s.pump, s.transition, s.flow, s.pressure, s.seconds, s.volume, s.weight, heat ? s.temperature : 0]));
+    const like = (heat) => named.find((p) => shape(p.profile, heat) === shape(profile, heat));
+    return like(true) ?? like(false) ?? named[0];
+  }
+
   function adopt(workflow) {
     state.workflow = workflow;
     if (!workflow.context) workflow.context = {};
-    const match = state.profiles.find((p) => p.title === workflow.profile?.title);
+    const match = currentAmong(state.profiles.filter((p) => p.title === workflow.profile?.title), workflow.profile);
     state.profileId = match?.id ?? null;
     const base = profileTemperature(match?.profile);
     const now = profileTemperature(workflow.profile);
@@ -233,29 +242,36 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
 
   // Saves a profile from the editor and puts it in use. Returns { ok: true } or { error }.
   // A built-in profile is never changed: its edit is saved as a new profile under a new name.
-  async function saveProfile(edited) {
+  // sourceId is the profile that was opened; with copy it is left alone and the edit must have another name.
+  async function saveProfile(edited, { sourceId = state.profileId, copy = false } = {}) {
     const profile = JSON.parse(JSON.stringify(edited ?? {}));
     profile.title = String(profile.title ?? '').trim();
     const bad = profileProblem(profile);
     if (bad) return { error: bad };
-    const current = state.profiles.find((p) => p.id === state.profileId) ?? null;
+    const current = state.profiles.find((p) => p.id === sourceId) ?? null;
     const sameName = current?.title === profile.title;
+    if (sameName && copy) return { error: '복사본은 원본과 다른 이름으로 저장해 주세요.' };
     if (sameName && current.isDefault) return { error: '기본 프로파일은 덮어쓸 수 없습니다. 이름을 바꿔서 저장해 주세요.' };
     if (!sameName && state.profiles.some((p) => p.title === profile.title)) return { error: '이미 같은 이름의 프로파일이 있습니다. 다른 이름을 적어 주세요.' };
+    const inPlace = Boolean(current) && !copy && !current.isDefault; // a new name then renames it
     try {
       await flushPending();
-      const rec = sameName
+      const rec = inPlace
         ? await api.put(`/profiles/${current.id}`, { profile })
         : await api.post('/profiles', { profile, parentId: current?.id ?? null });
+      const same = !inPlace && state.profiles.find((p) => p.id === rec?.id);
+      if (same || (rec?.profile?.title && rec.profile.title !== profile.title)) {
+        return { error: `값이 똑같은 프로파일이 이미 있습니다 (${same ? same.title : rec.profile.title}). 값을 하나 이상 바꾼 뒤 저장해 주세요.` };
+      }
       const entry = { id: rec?.id ?? current?.id, title: profile.title, profile: rec?.profile ?? profile, isDefault: false };
-      if (sameName) state.profiles[state.profiles.indexOf(current)] = entry; // the id changes with the content
+      if (inPlace) state.profiles[state.profiles.indexOf(current)] = entry; // the id changes with the content
       else state.profiles.push(entry);
       let sent = false;
       await choosing(async () => { sent = await sendWorkflow({ profile: entry.profile }); });
       clearShot();
       return sent ? { ok: true } : { error: '프로파일은 저장했지만 머신에 적용하지 못했습니다. 목록에서 다시 골라 주세요.' };
-    } catch {
-      return { error: '프로파일을 저장하지 못했습니다.' };
+    } catch (err) {
+      return { error: `프로파일을 저장하지 못했습니다.${err?.status === 400 ? ' 값이 똑같은 다른 프로파일이 이미 있을 수 있습니다.' : ''}` };
     }
   }
 
