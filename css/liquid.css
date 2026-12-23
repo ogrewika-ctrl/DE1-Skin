@@ -28,7 +28,7 @@
 #app[data-glass="liquid"] :is(.chart, .ed-graph) { --lg-sheen: .03; --lg-glint: .015; --lg-shade: .05;
   border-color: rgba(255, 255, 255, .26) rgba(190, 215, 255, .1) rgba(190, 215, 255, .1) rgba(255, 255, 255, .2); }
 
-#app[data-glass="liquid"] :is(.glass, .bean, .ph, .chart, .ed-graph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn) {
+#app[data-glass="liquid"] :is(.glass, .bean, .chart, .ed-graph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn) {
   position: relative;
   background-image:
     radial-gradient(130% 110% at 0% 0%, rgba(255, 255, 255, var(--lg-sheen)) 0%, rgba(255, 255, 255, calc(var(--lg-sheen) * .28)) 34%, rgba(255, 255, 255, 0) 62%),
@@ -42,7 +42,7 @@
 }
 
 /* the rim: one gradient hairline, cut out so only the edge remains */
-#app[data-glass="liquid"] :is(.glass, .bean, .ph, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn)::before {
+#app[data-glass="liquid"] :is(.glass, .bean, .go, .panel, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn)::before {
   content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: var(--lg-rim-w); pointer-events: none;
   background: linear-gradient(var(--lg-angle),
     rgba(255, 255, 255, var(--lg-rim-hi)) 0%, rgba(255, 255, 255, calc(var(--lg-rim-hi) * .5)) 22%, rgba(215, 230, 255, calc(var(--lg-rim-lo) * .5)) 50%,
@@ -52,10 +52,8 @@
 }
 
 /* chosen and pressed */
-#app[data-glass="liquid"] :is(.bean.on, .ph.now) { --lg-sheen: .26; --lg-rim-hi: .95; --lg-rim-lo: .5; border-color: rgba(255, 255, 255, .16); }
+#app[data-glass="liquid"] .bean.on { --lg-sheen: .26; --lg-rim-hi: .95; --lg-rim-lo: .5; border-color: rgba(255, 255, 255, .16); }
 #app[data-glass="liquid"] :is(button.glass, .bean, .round, .k-plus, .k-minus, .pad-step, .pad-keys button, .panel .btn):active { --lg-sheen: .09; --lg-shade: .3; --lg-drop: .12; }
-#app[data-glass="liquid"] .step button { background-color: rgba(255, 255, 255, .045); border-top-color: rgba(255, 255, 255, .11); }
-#app[data-glass="liquid"] .step .minus { border-right-color: rgba(255, 255, 255, .11); }
 #app[data-glass="liquid"] .step button:active { background-color: rgba(255, 255, 255, .2); }
 
 /* start is clear bright glass; stop is a thin pane of coral glass, not a jewel */

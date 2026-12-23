@@ -58,7 +58,7 @@ try {
   const savedMotion = localStorage.getItem(MOTION_KEY);
   if (MOTIONS.some(([id]) => id === savedMotion)) root.dataset.motion = savedMotion;
 } catch { /* keep the default */ }
-// The answering lights, the filled lines and their glowing ends during a shot. Remembered on this device only.
+// The filled lines and their glowing ends during a shot. Remembered on this device only.
 const FX_KEY = 'de1-glass-fx';
 const fx = {
   name: () => (root.dataset.fx === 'off' ? '꺼짐' : '켜짐'),

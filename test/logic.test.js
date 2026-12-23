@@ -220,11 +220,7 @@ test('reveal cuts the trace at a moment between two samples', () => {
   assert.deepEqual(L.reveal([], 3), []);
 });
 
-test('the background answers the shot: brighter with pressure, quicker with flow', () => {
-  assert.equal(L.shotGlow(0, true), 0);
-  assert.equal(L.shotGlow(4.5, true), 0.5);
-  assert.equal(L.shotGlow(12, true), 1);
-  assert.equal(L.shotGlow(9, false), 0, 'calm when no shot runs');
+test('the background drifts quicker with flow', () => {
   assert.equal(L.driftRate(0, true), 1);
   assert.equal(L.driftRate(2, true), 2);
   assert.equal(L.driftRate(20, true), 4);
@@ -247,4 +243,23 @@ test('the left scale grows in steps of 2 when pressure or flow goes above it, so
 test('a wild reading does not flatten the chart: the scale stops at 16', () => {
   assert.equal(L.scaleTop([{ p: 40, f: 2, wf: 2 }]), 16);
   assert.equal(L.scaleTop([{ p: NaN, f: 2, wf: null }]), 10);
+});
+
+test('roastAge counts the days since roasting', () => {
+  const now = new Date(2026, 11, 23, 8, 30);
+  assert.equal(L.roastAge('2026-12-14', now), '9일째');
+  assert.equal(L.roastAge('2026-12-22', now), '1일째');
+  assert.equal(L.roastAge('2026-12-23', now), '오늘 로스팅');
+  assert.equal(L.roastAge('2026-12-14', new Date(2026, 11, 23, 23, 59)), '9일째', 'the hour does not matter');
+  assert.equal(L.roastAge('2026-12-24', now), '', 'a date still to come says nothing');
+  assert.equal(L.roastAge(null, now), '');
+  assert.equal(L.roastAge('nonsense', now), '');
+});
+
+test('goalShare is how full the cup is, 0 to 1', () => {
+  assert.equal(L.goalShare(18, 36), 0.5);
+  assert.equal(L.goalShare(40, 36), 1);
+  assert.equal(L.goalShare(-1, 36), 0);
+  assert.equal(L.goalShare(18, 0), 0, 'no goal set');
+  assert.equal(L.goalShare(undefined, 36), 0);
 });

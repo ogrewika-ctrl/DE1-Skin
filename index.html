@@ -22,21 +22,24 @@
   </header>
 
   <main class="body">
-    <aside class="left">
+    <section class="setup" aria-label="추출 설정">
       <button id="profile" class="pick glass" type="button"><span><small>프로파일</small><b>–</b></span><i aria-hidden="true">▾</i></button>
       <button id="grinder" class="pick glass" type="button"><span><small>그라인더</small><b>–</b></span><i aria-hidden="true">▾</i></button>
-      <div id="temp" class="step glass"><div class="mid"><small>온도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="온도 내리기">−</button><button class="plus" type="button" aria-label="온도 올리기">+</button></div>
-      <div id="grind" class="step glass"><div class="mid"><small>분쇄도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="분쇄도 내리기">−</button><button class="plus" type="button" aria-label="분쇄도 올리기">+</button></div>
-      <div id="dose" class="step glass"><div class="mid"><small>원두량</small><b class="value">–</b></div><button class="minus" type="button" aria-label="원두량 줄이기">−</button><button class="plus" type="button" aria-label="원두량 늘리기">+</button></div>
-      <div id="yield" class="step glass"><div class="mid"><small>추출무게</small><b class="value">–</b></div><button class="minus" type="button" aria-label="추출무게 줄이기">−</button><button class="plus" type="button" aria-label="추출무게 늘리기">+</button></div>
-    </aside>
+      <div id="set" class="set glass">
+        <div id="grind" class="step"><div class="mid"><small>분쇄도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="분쇄도 내리기">−</button><button class="plus" type="button" aria-label="분쇄도 올리기">+</button></div>
+        <div id="dose" class="step"><div class="mid"><small>원두량</small><b class="value">–</b></div><button class="minus" type="button" aria-label="원두량 줄이기">−</button><button class="plus" type="button" aria-label="원두량 늘리기">+</button></div>
+        <div id="yield" class="step"><div class="mid"><small>추출무게</small><b class="value">–</b></div><button class="minus" type="button" aria-label="추출무게 줄이기">−</button><button class="plus" type="button" aria-label="추출무게 늘리기">+</button></div>
+        <div id="temp" class="step"><div class="mid"><small>온도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="온도 내리기">−</button><button class="plus" type="button" aria-label="온도 올리기">+</button></div>
+      </div>
+    </section>
 
-    <section class="right">
+    <section class="work">
       <div id="reads" class="reads">
-        <div id="r-pressure" class="read glass" style="--dot:var(--c-pressure)"><small>압력</small><b class="value">–</b></div>
-        <div id="r-flow" class="read glass" style="--dot:var(--c-flow)"><small>유량</small><b class="value">–</b></div>
-        <div id="r-temp" class="read glass" style="--dot:var(--c-temp)"><small>온도</small><b class="value">–</b></div>
-        <div id="r-weight" class="read glass" style="--dot:var(--c-weight)"><small>무게</small><b class="value">–</b></div>
+        <div id="r-pressure" class="read" style="--dot:var(--c-pressure)"><small>압력</small><b class="value">–</b></div>
+        <div id="r-flow" class="read" style="--dot:var(--c-flow)"><small>유량</small><b class="value">–</b></div>
+        <div id="r-temp" class="read" style="--dot:var(--c-temp)"><small>온도</small><b class="value">–</b></div>
+        <div id="r-time" class="read" style="--dot:#fff" hidden><small>시간</small><b class="value"></b></div>
+        <div id="r-weight" class="read" style="--dot:var(--c-weight)"><small>무게</small><b class="value">–</b><div id="r-bar" class="bar" hidden><i></i></div></div>
       </div>
       <div id="phases" class="phases" aria-label="추출 단계"></div>
       <div class="chart"><canvas id="chart"></canvas></div>

@@ -128,10 +128,9 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   // finished steps stay in the row, as wide as the others
   const widths = await page.locator('#phases .ph').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().width)));
   assert.ok(Math.max(...widths) - Math.min(...widths) <= 2, `step widths ${widths}`);
-  // the whole shot's time stays on screen, next to the time of each step
-  const total = parseFloat(await text(page, '#phases .tot b'));
+  // the whole shot's time stays on screen
+  const total = parseFloat(await text(page, '#r-time .value'));
   assert.ok(total > 1 && total < 30, `total time ${total}`); // the mock runs faster than a real machine
-  assert.match(await text(page, '#phases .tot b'), /^\d+\.\d초$/);
   // the time axis ends at or after the newest sample
   await until(async () => Number(await page.getAttribute('#chart', 'data-axis')) >= total, 'the axis holds the whole trace');
 });
@@ -142,21 +141,69 @@ const pad = async (page, keys, save = true) => {
   for (const k of keys) await page.click(`#pad [data-key="${k === '<' ? 'back' : k}"]`);
   if (save) await page.click('#pad-save');
 };
-await scenario('during a shot the lights behind the glass answer; there is no cup and no closing card', {}, async ({ page }) => {
+await scenario('during a shot the background is left alone; there is no cup and no closing card', {}, async ({ page }) => {
   assert.equal(await page.locator('#cup').count(), 0);
   assert.equal(await page.locator('#done').count(), 0);
-  const glow = () => page.locator('#app').evaluate((n) => Number(n.style.getPropertyValue('--glow')));
-  // a filter over the moving lights is redrawn every frame, so it may only be there while a shot runs
-  const filter = () => page.locator('.sky').evaluate((n) => getComputedStyle(n).filter);
-  assert.equal(await filter(), 'none');
   await page.click('#go');
-  await until(async () => (await glow()) > 0.3, 'the lights brighten with pressure', 8000);
-  assert.notEqual(await filter(), 'none');
+  await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 3, 'pressure rises', 8000);
+  // changing the whole background with the pressure redraws the full screen many times a second, which made the tablet slow
+  assert.equal(await page.locator('.sky').evaluate((n) => getComputedStyle(n).filter), 'none');
+  assert.equal(await page.locator('#app').evaluate((n) => n.style.getPropertyValue('--glow')), '');
   assert.equal(await page.getAttribute('#chart', 'data-live'), 'true');
   await page.click('#go');
-  await until(async () => (await glow()) === 0, 'and calm down afterwards');
-  await until(async () => (await filter()) === 'none', 'and the filter is taken off again', 5000);
   await until(async () => (await page.getAttribute('#chart', 'data-live')) === 'false', 'the line ends stop glowing');
+});
+
+await scenario('time and weight come forward during a shot, and what is not needed then steps back', {}, async ({ page }) => {
+  const size = (sel) => page.locator(sel).evaluate((n) => parseFloat(getComputedStyle(n).fontSize));
+  // as seen: a faded parent fades what is in it
+  const seen = (sel) => page.locator(sel).evaluate((n) => { let o = 1; for (let e = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; });
+  await expectText(page, '#status b', '준비됨');
+  assert.equal(await page.locator('#r-time').isVisible(), false, 'no time before a shot');
+  assert.equal(await page.locator('#r-bar').isVisible(), false);
+  assert.equal(await seen('#set'), 1);
+  await page.click('#go');
+  await page.waitForSelector('#r-time', { state: 'visible' });
+  for (const sel of ['#r-time .value', '#r-weight .value']) assert.ok(await size(sel) > 2 * await size('#r-pressure .value'), `${sel} is the largest`);
+  for (const sel of ['#set', '#profile', '#grinder', '#beans', '#tool-steam']) await until(async () => (await seen(sel)) < 0.5, `${sel} steps back`);
+  assert.equal(await seen('#go'), 1, 'stop stays bright');
+  const fill = () => page.locator('#r-bar i').evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).a);
+  await until(async () => (await fill()) > 0.3, 'the bar fills towards the goal weight', 8000);
+  await noOverflow(page);
+  await page.screenshot({ path: path.join(out, 'shot-large.png') });
+  await page.click('#go');
+  await expectText(page, '#go', '추출 시작');
+  await until(async () => (await seen('#set')) === 1, 'the settings come back');
+  assert.ok(await size('#r-time .value') > 2 * await size('#r-pressure .value'), 'the time of the finished shot stays large');
+  assert.equal(await page.locator('#r-bar').isVisible(), false);
+});
+
+await scenario('profile, grinder and the four settings share one row, with room for a finger on a small tablet too', {}, async ({ page }) => {
+  for (const [width, height] of [[1366, 1024], [1280, 800], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    const box = (sel) => page.locator(sel).boundingBox();
+    const parts = [];
+    for (const sel of ['#profile', '#grinder', '#grind', '#dose', '#yield', '#temp']) parts.push(await box(sel));
+    for (let i = 1; i < parts.length; i++) {
+      assert.ok(parts[i].x >= parts[i - 1].x + parts[i - 1].width - 1, `part ${i} sits to the right of the one before at ${width}`);
+      assert.ok(parts[i].y < parts[0].y + parts[0].height, `part ${i} is on the same row at ${width}`);
+    }
+    for (const sel of ['#grind .minus', '#temp .plus']) { const b = await box(sel); assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${b.width}x${b.height} at ${width}`); }
+    // nothing in the row is cut off
+    for (const id of ['grind', 'dose', 'yield', 'temp']) assert.ok(await page.locator(`#${id} .mid`).evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `#${id} fits at ${width}`);
+    const chart = await box('.chart');
+    assert.ok(chart.width > width * 0.95, `the graph uses the full width at ${width}`);
+    await noOverflow(page);
+  }
+});
+
+const roastedDaysAgo = (days) => (mock) => {
+  const d = new Date(Date.now() - days * 86400000);
+  mock.state.batches[0].roastDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00Z`;
+};
+await scenario('the chosen bean says how many days ago it was roasted', { prepare: roastedDaysAgo(9) }, async ({ page }) => {
+  await expectText(page, '#beans .bean.on', /9일째/);
+  assert.equal(await page.locator('#beans .bean:not(.on)').filter({ hasText: '일째' }).count(), 0);
 });
 
 await scenario('the shot effects can be switched off and that is remembered', {}, async ({ page }) => {
@@ -169,13 +216,7 @@ await scenario('the shot effects can be switched off and that is remembered', {}
   assert.equal(await page.getAttribute('#app', 'data-fx'), 'off');
   await page.click('#go');
   await page.waitForSelector('#phases .ph.now');
-  assert.equal(await page.locator('#app').evaluate((n) => n.style.getPropertyValue('--glow')), '0');
   assert.equal(await page.getAttribute('#chart', 'data-live'), 'false');
-});
-
-await scenario('shows no total time before a shot', {}, async ({ page }) => {
-  await expectText(page, '#phases .tot small', '총');
-  await expectText(page, '#phases .tot b', '');
 });
 
 await scenario('flow calibration is left to the official tools, not offered here', {}, async ({ page }) => {
@@ -285,7 +326,7 @@ await scenario('the glass look can be changed and is remembered', {}, async ({ p
 await scenario('liquid glass lights every panel from the top left, and leaves the chart nearly plain', {}, async ({ page }) => {
   const rim = (sel) => page.locator(sel).first().evaluate((n) => getComputedStyle(n, '::before').backgroundImage);
   // one directional rim shared by cards, buttons and the chart: brightest towards the top left
-  for (const sel of ['.read', '.step', '.pick', '.bean', '.tool', '#go']) assert.match(await rim(sel), /^linear-gradient\(1[2-5]\ddeg/, sel);
+  for (const sel of ['.set', '.pick', '.bean', '.tool', '#go']) assert.match(await rim(sel), /^linear-gradient\(1[2-5]\ddeg/, sel);
   // nothing lies over the chart: it is redrawn many times a second, and a cut-out rim on top of it would be redone each time.
   // Its edge is a plain border instead, a little brighter towards the light.
   assert.equal(await page.locator('.chart').evaluate((n) => getComputedStyle(n, '::before').content), 'none');
@@ -293,14 +334,14 @@ await scenario('liquid glass lights every panel from the top left, and leaves th
   assert.ok(edge[0] > edge[1], `top edge ${edge[0]} brighter than bottom ${edge[1]}`);
   const alpha = (sel, name) => page.locator(sel).first().evaluate((n, v) => parseFloat(getComputedStyle(n).getPropertyValue(v)), name);
   // buttons catch a little more light than read-only cards, the chart far less
-  assert.ok(await alpha('.tool', '--lg-rim-hi') > await alpha('.read', '--lg-rim-hi'));
-  assert.ok(await alpha('.chart', '--lg-sheen') < await alpha('.read', '--lg-sheen') * 0.5);
+  assert.ok(await alpha('.tool', '--lg-rim-hi') > await alpha('.set', '--lg-rim-hi'));
+  assert.ok(await alpha('.chart', '--lg-sheen') < await alpha('.set', '--lg-sheen') * 0.5);
   // nothing glows or bends on the numbers
   assert.equal(await page.locator('.read b').first().evaluate((n) => getComputedStyle(n).textShadow), 'none');
   // the older looks keep their plain edge
   await page.click('#settings');
   await page.click('#sheet [data-act="glass"]');
-  assert.equal(await page.locator('.read').first().evaluate((n) => getComputedStyle(n, '::before').content), 'none');
+  assert.equal(await page.locator('.set').first().evaluate((n) => getComputedStyle(n, '::before').content), 'none');
 });
 
 await scenario('the moving lights cost nothing extra: no panel is blurred over them and nothing is restyled while idle', {}, async ({ page }) => {
@@ -308,7 +349,7 @@ await scenario('the moving lights cost nothing extra: no panel is blurred over t
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
   // blurring what is behind a panel is redone every frame the background moves; the lights are soft already, so it is left out
-  for (const sel of ['.read', '.step', '.pick', '.bean', '.ph', '.tool', '.pill', '.chart']) {
+  for (const sel of ['.read', '.set', '.pick', '.bean', '.ph', '.tool', '.pill', '.chart']) {
     assert.equal(await page.locator(sel).first().evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none', sel);
   }
   // an idle screen leaves the page's styles alone
@@ -521,7 +562,7 @@ await scenario('a profile with many steps still fits the screen', {}, async ({ p
   await page.waitForSelector('#app[data-ready="true"]');
   assert.equal(await page.locator('#phases .ph').count(), 8);
   const width = page.viewportSize().width;
-  for (const sel of ['#go', '#r-weight', '.chart', '#phases .tot', '#settings']) {
+  for (const sel of ['#go', '#r-weight', '.chart', '#phases', '#settings']) {
     const box = await page.locator(sel).boundingBox();
     assert.ok(box.x + box.width <= width, `${sel} ends at ${Math.round(box.x + box.width)} on a ${width} wide screen`);
   }

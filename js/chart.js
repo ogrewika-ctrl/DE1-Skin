@@ -1,7 +1,7 @@
 // Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left scale (0–10, more when a reading goes above it), temperature on a right 80–100 °C scale (0–100 for a cool shot).
 import { tempScale } from './logic.js';
 
-const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.14)', text: 'rgba(255,255,255,.62)' };
+const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.08)', text: 'rgba(255,255,255,.62)' };
 
 export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false }) {
   const ratio = globalThis.devicePixelRatio || 1;
@@ -66,7 +66,9 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
     ctx.shadowBlur = 0;
   };
   const clamp = (v) => y(Math.min(TOP, Math.max(0, v)));
+  ctx.globalAlpha = .6; // temperature hardly moves: it steps back behind pressure and flow
   line('temp', COLORS.temp, 1.8, yTemp);
+  ctx.globalAlpha = 1;
   line('p', COLORS.pressure, 2.6, clamp, fill ? 'rgba(134,242,174,.3)' : null);
   line('f', COLORS.flow, 2.6, clamp);
   line('wf', COLORS.weight, 2.6, clamp, fill ? 'rgba(214,150,84,.32)' : null);
@@ -119,7 +121,15 @@ export function drawPreview(canvas, view, selected = -1, caption = '') {
     }
     ctx.stroke();
   };
-  lines(view.temperature, COLORS.temp, 0.1);
+  for (const [segments, rgb] of [[view.pressure, '134,242,174'], [view.flow, '134,200,255']]) {
+    for (const s of segments) {
+      const shade = ctx.createLinearGradient(0, Math.min(y(s.v0), y(s.v1)), 0, h - bottom);
+      shade.addColorStop(0, `rgba(${rgb},.26)`); shade.addColorStop(1, `rgba(${rgb},.02)`);
+      ctx.fillStyle = shade; ctx.beginPath();
+      ctx.moveTo(x(s.t0), h - bottom); ctx.lineTo(x(s.t0), y(s.v0)); ctx.lineTo(x(s.t1), y(s.v1)); ctx.lineTo(x(s.t1), h - bottom); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = .6; lines(view.temperature, COLORS.temp, 0.1); ctx.globalAlpha = 1;
   lines(view.flow, COLORS.flow);
   lines(view.pressure, COLORS.pressure);
   if (caption) { ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(caption, w - right - font * .4, top + font * .2); }

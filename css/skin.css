@@ -42,7 +42,7 @@ b { font-weight: 600; }
   background: var(--bg, var(--base));
 }
 
-.glass, .bean, .ph {
+.glass, .bean {
   /* No blur of what is behind: over the moving lights it would be redone every frame for every panel,
      and the lights are soft already. Only dialogs, which lie over the whole screen, are blurred glass. */
   background: var(--glass-fill); border: 1px solid var(--glass-edge); border-radius: var(--r);
@@ -63,6 +63,9 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .bean b { font-size: calc(var(--u) * 1.35); }
 .bean span { color: var(--dim); font-size: calc(var(--u) * 1.05); }
 .bean.on { background: var(--glass-fill-strong); border-color: rgba(255, 255, 255, .75); }
+.bean em { font-style: normal; color: rgba(255, 255, 255, .85); font-size: calc(var(--u) * 1.05); white-space: nowrap; }
+.bean:has(em) { display: grid; grid-template-columns: minmax(0, auto) auto; column-gap: calc(var(--u) * .7); align-content: center; justify-content: start; }
+.bean:has(em) b { grid-column: 1 / -1; }
 .bean.on span { color: rgba(255, 255, 255, .85); }
 .bean.add { display: grid; place-items: center; padding-inline: calc(var(--u) * 1.4); color: var(--dim); font-size: calc(var(--u) * 1.3); }
 .bean.add.empty { color: var(--fg); }
@@ -81,44 +84,54 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .pill { flex: none; border-radius: 99vw; padding: 0 calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.35); font-weight: 600; display: grid; place-items: center; }
 
 /* ---- body ---- */
-.body { display: grid; grid-template-columns: minmax(0, 18fr) minmax(0, 82fr); gap: calc(var(--u) * 1.4); min-height: 0; }
-.left { display: grid; grid-template-rows: auto auto repeat(4, minmax(0, 1fr)); gap: var(--gap); min-height: 0; min-width: 0; }
+.body { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(var(--u) * 1.1); min-height: 0; }
+/* everything set before a shot, in one row, so the graph below has the whole width */
+.setup { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 4.6fr); gap: var(--gap); min-width: 0; }
 .pick { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * .5); padding: calc(var(--u) * .9) calc(var(--u) * 1.2); min-width: 0; }
 .pick span { min-width: 0; }
 .pick b { display: block; font-size: calc(var(--u) * 1.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick i { font-style: normal; color: var(--dim); }
 
-.step { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) calc(var(--u) * 4); grid-template-areas: "m m" "a b"; overflow: hidden; }
-.step .mid { grid-area: m; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: calc(var(--u) * .2); min-width: 0; }
-.step .value { font-size: calc(var(--u) * 3.1); font-weight: 500; line-height: 1; white-space: nowrap; }
+.set { --side: max(44px, calc(var(--u) * 3.6)); /* never narrower than a fingertip, however small the screen */ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+.step { display: grid; grid-template: "a m b" minmax(max(48px, calc(var(--u) * 4.7)), 1fr) / var(--side) minmax(0, 1fr) var(--side); min-width: 0; }
+.step + .step { border-left: 1px solid rgba(255, 255, 255, .12); }
+.step .mid { grid-area: m; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; min-width: 0; white-space: nowrap; }
+.step .mid small { font-size: calc(var(--u) * 1); line-height: 1.15; }
+.step .value { font-size: calc(var(--u) * 2.05); font-weight: 500; line-height: 1; }
 .step .value em, .read b em { font-style: normal; font-weight: 400; font-size: .4em; opacity: .7; margin-left: .25em; }
-.step button { background: rgba(255, 255, 255, .10); border: 0; border-top: 1px solid rgba(255, 255, 255, .16); font-size: calc(var(--u) * 2.4); line-height: 1; display: grid; place-items: center; }
-.step .minus { grid-area: a; border-right: 1px solid rgba(255, 255, 255, .16); }
+.step button { background: none; border: 0; padding: 0; font-size: calc(var(--u) * 2.2); font-weight: 300; line-height: 1; display: grid; place-items: center; color: rgba(255, 255, 255, .72); }
+.step .minus { grid-area: a; }
 .step .plus { grid-area: b; }
 
-.right { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: var(--gap); min-height: 0; min-width: 0; }
+.work { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: var(--gap); min-height: 0; min-width: 0; }
 .reads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
-.read { padding: calc(var(--u) * .8) calc(var(--u) * 1.1); min-width: 0; }
+/* readings are not pressed, so they sit on the background without a pane of glass */
+.read { position: relative; padding: calc(var(--u) * .4) calc(var(--u) * 1.1); min-width: 0; }
 .read small { display: flex; align-items: center; gap: calc(var(--u) * .5); }
 .read small::before { content: ""; width: calc(var(--u) * .8); height: calc(var(--u) * .8); border-radius: 50%; background: var(--dot); }
-.read b { font-size: calc(var(--u) * 2.3); font-weight: 500; white-space: nowrap; }
+.read b { font-size: calc(var(--u) * 2.6); font-weight: 500; white-space: nowrap; }
 
+.bar { position: absolute; left: calc(var(--u) * 1.1); right: calc(var(--u) * 1.1); bottom: calc(var(--u) * -.2); height: 4px; border-radius: 9px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--c-weight); transform: scaleX(0); transform-origin: left; }
+
+/* the steps of the profile: one thin line each, lit as the shot reaches it */
 .phases { min-width: 0; display: flex; gap: calc(var(--u) * .5); min-height: calc(var(--u) * 2.9); }
-.ph { flex: 1 1 0; min-width: 0; border-radius: 99vw; padding: calc(var(--u) * .6) calc(var(--u) * 1.4); display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * .6); color: var(--dim); }
+.ph { flex: 1 1 0; min-width: 0; border-top: 3px solid rgba(255, 255, 255, .16); padding: calc(var(--u) * .5) calc(var(--u) * .2) 0; display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * .6); color: var(--dim); }
 .ph small { color: inherit; font-size: calc(var(--u) * 1.1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph b { font-size: calc(var(--u) * 1.3); white-space: nowrap; }
-.ph.done { color: var(--fg); }
-.phases[data-many="true"] .ph { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; border-radius: calc(var(--u) * 1.4); padding: calc(var(--u) * .35) calc(var(--u) * .9); min-height: calc(var(--u) * 3.6); }
+.ph.done { color: var(--fg); border-top-color: rgba(255, 255, 255, .5); }
+.ph.now { color: var(--fg); border-top-color: #fff; }
+.phases[data-many="true"] .ph { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; min-height: calc(var(--u) * 3.6); }
 .phases[data-many="true"] .ph small { max-width: 100%; font-size: calc(var(--u) * 1); }
 .phases[data-many="true"] .ph b { font-size: calc(var(--u) * 1.2); min-height: 1.2em; }
-.tot { flex: 0 0 auto; display: flex; align-items: baseline; gap: calc(var(--u) * .6); padding: calc(var(--u) * .6) calc(var(--u) * 1.2); color: var(--fg); }
-.tot small { color: var(--dim); font-size: calc(var(--u) * 1.1); }
-.tot b { font-size: calc(var(--u) * 1.5); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: calc(var(--u) * 4.6); text-align: right; }
-.ph.now { color: var(--fg); background: var(--glass-fill-strong); border-color: rgba(255, 255, 255, .75); }
 
-/* the lights brighten with the pressure of the shot */
-/* only while a shot lights it: a filter over the moving lights is redrawn every frame, and every glass panel after it */
-#app[data-lit="true"] .sky { filter: brightness(calc(1 + var(--glow, 0) * .38)) saturate(calc(1 + var(--glow, 0) * .25)); }
+/* ---- a shot ----
+   Time and weight come forward for as long as there is a shot to look at. While it runs, what is of no use then steps
+   back. The background itself is left alone: changing it with the pressure redrew the whole screen every frame. */
+#app:is([data-shot="running"], [data-shot="done"]) .reads { grid-template-columns: 1fr 1fr 1fr 1.35fr 2.1fr; align-items: end; }
+#app:is([data-shot="running"], [data-shot="done"]) :is(#r-time, #r-weight[data-scale="on"]) .value { font-size: calc(var(--u) * 6); font-weight: 400; line-height: 1; letter-spacing: -.02em; }
+#app:is([data-shot="running"], [data-shot="done"]) #r-weight .goal { font-size: .36em; letter-spacing: 0; }
+#app[data-shot="running"] :is(.setup, .beans, #dye, #power, #settings, .tool) { opacity: .34; }
 
 /* The chart sits on a plain translucent fill: blurring behind a canvas that redraws is costly. */
 .chart { position: relative; min-height: 0; border-radius: var(--r); border: 1px solid var(--glass-edge); background: var(--chart-fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 calc(var(--u) * .6) calc(var(--u) * 1.8) rgba(0, 0, 0, .20); overflow: hidden; }
@@ -160,7 +173,9 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .panel .btn.primary { background: rgba(255, 255, 255, .88); color: #1b2230; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .go, .bean, .ph, .chip, .step button, button.glass { transition: background-color .15s, transform .15s; }
+  .go, .bean, .chip, .step button, button.glass { transition: background-color .15s, transform .15s, opacity .4s; }
+  .setup, .beans { transition: opacity .4s; }
+  .bar i { transition: transform .2s linear; }
 }
 
 .hint { margin: 0; color: var(--dim); font-size: calc(var(--u) * 1.15); line-height: 1.4; }
@@ -357,20 +372,20 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
    Each look only changes how the panels catch light; sizes and layout stay the same. */
 /* clear: thin, see-through glass with a bright rim and a diagonal sheen */
 #app[data-glass="clear"] { --glass-fill: rgba(255, 255, 255, .07); --glass-edge: rgba(255, 255, 255, .5); --chart-fill: rgba(12, 16, 26, .22); }
-#app[data-glass="clear"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
+#app[data-glass="clear"] :is(.glass, .bean, .chart, .ed-graph) {
   background-image: linear-gradient(135deg, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .07) 32%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .13) 100%);
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), inset 1px 0 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(255, 255, 255, .22), 0 calc(var(--u) * .8) calc(var(--u) * 2.2) rgba(0, 0, 0, .28);
 }
 /* thick: a heavy slab with a lit top edge, a glow along the bottom and a deep shadow */
 #app[data-glass="thick"] { --glass-fill: rgba(255, 255, 255, .15); --glass-edge: rgba(255, 255, 255, .42); }
-#app[data-glass="thick"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
+#app[data-glass="thick"] :is(.glass, .bean, .chart, .ed-graph) {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .03) 26%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%);
   box-shadow: inset 0 2px 1px rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .10), inset 0 calc(var(--u) * -.9) calc(var(--u) * 1.4) rgba(255, 255, 255, .10), inset 0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(255, 255, 255, .05),
               0 calc(var(--u) * 1.2) calc(var(--u) * 3) rgba(0, 0, 0, .42), 0 1px 0 rgba(0, 0, 0, .25);
 }
 /* frost: milky, strongly blurred glass */
 #app[data-glass="frost"] { --glass-fill: rgba(255, 255, 255, .24); --glass-fill-strong: rgba(255, 255, 255, .46); --glass-edge: rgba(255, 255, 255, .5); --chart-fill: rgba(20, 26, 40, .42); }
-#app[data-glass="frost"] :is(.glass, .bean, .ph, .chart, .ed-graph) {
+#app[data-glass="frost"] :is(.glass, .bean, .chart, .ed-graph) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(255, 255, 255, .15), 0 calc(var(--u) * .8) calc(var(--u) * 2.2) rgba(0, 0, 0, .22);
 }
 /* the chart keeps a dark base under its sheen so the lines stay readable */

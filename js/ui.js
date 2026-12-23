@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, shotGlow, driftRate, scaleTop } from './logic.js';
+import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, scaleTop } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -69,8 +69,11 @@ export function mountUi(root, store, handlers = {}) {
     const running = s.machine.state === 'espresso';
 
     // beans
-    const beans = s.beans.map((b) =>
-      `<button type="button" class="bean${b.id === s.beanId ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc([b.roaster, b.roast].filter(Boolean).join(' · '))}</span></button>`).join('');
+    const beans = s.beans.map((b) => {
+      const on = b.id === s.beanId;
+      const age = on ? roastAge(b.roastDate) : '';
+      return `<button type="button" class="bean${on ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc([b.roaster, b.roast].filter(Boolean).join(' · '))}</span>${age ? `<em>${age}</em>` : ''}</button>`;
+    }).join('');
     const add = s.beans.length
       ? '<button type="button" class="bean add" data-add aria-label="원두 추가">+</button>'
       : '<button type="button" class="bean add empty" data-add>+ 원두 추가</button>';
@@ -90,7 +93,7 @@ export function mountUi(root, store, handlers = {}) {
     const asleep = s.connected && st.sleeping;
     if (el.saver.hidden === asleep) { el.saver.hidden = !asleep; if (asleep) tick(); }
 
-    // left column
+    // the row of settings
     txt(el.profile.querySelector('b'), s.workflow.profile?.title ?? '–');
     txt(el.grinder.querySelector('b'), c.grinderModel || '선택 안 함');
     const temp = profileTemperature(s.workflow.profile);
@@ -107,15 +110,22 @@ export function mountUi(root, store, handlers = {}) {
       : c.targetYield > 0 ? `${fixed(s.scale.weight)}<span class="goal">/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g</span>`
         : withUnit(fixed(s.scale.weight), 'g'));
 
+    // Time and weight are what is watched while the cup fills: they grow, and the settings step back.
+    // The finished shot keeps its large time until another profile is chosen.
+    attr(el.app, 'data-shot', s.shot.running ? 'running' : s.shot.series.length ? 'done' : 'none');
+    $('r-time').hidden = !(s.shot.running || s.shot.series.length);
+    txt($('r-time').querySelector('.value'), fixed(s.shot.seconds));
+    attr($('r-weight'), 'data-scale', s.scale.connected ? 'on' : 'off');
+    $('r-bar').hidden = !(s.shot.running && s.scale.connected && c.targetYield > 0);
+    attr($('r-bar').firstElementChild, 'style', `transform:scaleX(${goalShare(s.scale.weight, c.targetYield).toFixed(3)})`);
+
     // phases
     const phases = s.shot.phases.length
       ? s.shot.phases
       : (s.workflow.profile?.steps ?? []).map((step, i) => ({ name: step.name || `단계 ${i + 1}`, seconds: 0, status: 'todo' }));
     attr(el.phases, 'data-many', String(phases.length > 5)); // many steps: the name sits above its time so both stay readable
     html(el.phases, phases.map((p) =>
-      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join('')
-      // the whole shot, kept after it ends
-      + `<div class="tot"><small>총</small><b>${s.shot.series.length ? `${fixed(s.shot.seconds)}초` : ''}</b></div>`);
+      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
 
     // actions
     txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
@@ -130,13 +140,8 @@ export function mountUi(root, store, handlers = {}) {
       attr(btn, 'data-running', String(on));
     }
 
-    // the lights behind the glass answer the shot
-    const fx = el.app.dataset.fx !== 'off';
-    const glow = fx ? shotGlow(s.machine.pressure, running) : 0;
-    // written only when it changes: a custom property on the root restyles the whole screen
-    if (glow !== shownGlow) { shownGlow = glow; el.app.style.setProperty('--glow', String(glow)); }
-    attr(el.app, 'data-lit', String(glow > 0));
-    const rate = fx ? driftRate(s.machine.flow, running) : 1;
+    // where the background drifts, it drifts quicker while water flows
+    const rate = el.app.dataset.fx !== 'off' ? driftRate(s.machine.flow, running) : 1;
     if (Math.abs(rate - skyRate) > 0.05) {
       skyRate = rate;
       for (const light of root.querySelectorAll('.sky i')) for (const a of light.getAnimations?.() ?? []) a.updatePlaybackRate?.(rate);
@@ -168,7 +173,6 @@ export function mountUi(root, store, handlers = {}) {
   // from the sample before last to the last one, so the line and the shrinking time axis move without jumps.
   let shownCount = 0;
   let skyRate = 1;
-  let shownGlow = null;
   let arrivedAt = 0;
   let gliding = false;
   const now = () => globalThis.performance?.now?.() ?? Date.now();
