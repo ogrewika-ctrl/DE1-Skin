@@ -545,6 +545,62 @@ await scenario('keeps the bean form above the on-screen keyboard', {}, async ({ 
   assert.ok(bottom < 0.55, `save button sits at ${Math.round(bottom * 100)}% of the screen height`);
 });
 
+const manyBeans = (mock) => {
+  for (let i = 4; i <= 60; i++) {
+    mock.state.beans.push({ id: `bean-${i}`, roaster: i % 2 ? '커피 리브레' : '프릳츠 커피 컴퍼니', name: `수입 원두 이름이 긴 것 ${i}`, archived: false });
+    mock.state.batches.push({ id: `batch-${i}`, beanId: `bean-${i}`, roastLevel: 'medium', roastDate: null, archived: false });
+  }
+  mock.state.shots = [40, 40, 21, 33, 8, 50].map((n) => ({ id: `s${n}`, workflow: { context: { beanBatchId: `batch-${n}` } } }));
+};
+await scenario('with many beans the row holds the five used last, and the rest open from a list', { prepare: manyBeans }, async ({ page, mock }) => {
+  const row = () => page.locator('#beans .bean[data-id]').evaluateAll((ns) => ns.map((n) => n.dataset.id));
+  await until(async () => (await row()).join() === 'bean-1,bean-8,bean-21,bean-33,bean-40', 'the bean in use and those of the latest shots');
+  // all of it is in sight: nothing to swipe
+  for (const [width, height] of [[1366, 1024], [1280, 800], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator('#beans').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `the row fits at ${width}`);
+    const all = await page.locator('#beans [data-all]').boundingBox();
+    assert.ok(all.width >= 40 && all.height >= 40, `the list button is large enough at ${width}: ${all.width}x${all.height}`);
+    await noOverflow(page);
+  }
+  await page.setViewportSize({ width: 1366, height: 1024 });
+  await page.screenshot({ path: path.join(out, 'beans-row.png') });
+  // choosing one in the row moves nothing
+  await page.click('#beans .bean[data-id="bean-33"]');
+  await until(() => mock.state.workflow.context.beanBatchId === 'batch-33', 'chosen');
+  assert.equal((await row()).join(), 'bean-1,bean-8,bean-21,bean-33,bean-40');
+  // the list: every bean, found by name or roaster
+  await page.click('#beans [data-all]');
+  assert.equal(await page.locator('#sheet .item[data-id]').count(), 60);
+  assert.equal(await page.locator('#sheet .item.on').getAttribute('data-id'), 'bean-33');
+  const box = await page.locator('#sheet .panel').boundingBox();
+  assert.ok(box.y + box.height <= 1024, 'the list scrolls inside the screen');
+  await page.screenshot({ path: path.join(out, 'beans-list.png') });
+  await page.fill('#list-search', '리브레');
+  assert.equal(await page.locator('#sheet .item[data-id]:visible').count(), 28);
+  await page.fill('#list-search', '긴 것 57');
+  assert.equal(await page.locator('#sheet .item[data-id]:visible').count(), 1);
+  assert.equal(await page.locator('#sheet .item-row:visible').count(), 1, 'its edit button goes with it');
+  await page.click('#sheet .item[data-id="bean-57"]');
+  assert.equal(await page.locator('#sheet').isVisible(), false);
+  // the new one takes the place of the one used longest ago
+  await until(async () => (await row()).join() === 'bean-1,bean-21,bean-33,bean-40,bean-57', 'the oldest leaves the row');
+  await expectText(page, '#beans .bean.on b', /57/);
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  assert.equal((await row()).join(), 'bean-1,bean-21,bean-33,bean-40,bean-57', 'remembered');
+  // a bean outside the row can be edited or put away from the list too
+  await page.click('#beans [data-all]');
+  await page.click('#sheet [data-more="bean-12"]');
+  await page.click('#sheet [data-act="archive"]');
+  await until(() => mock.state.beans.find((b) => b.id === 'bean-12').archived === true, 'put away');
+});
+
+await scenario('with five beans or fewer there is no list button', {}, async ({ page }) => {
+  assert.equal(await page.locator('#beans .bean[data-id]').count(), 3);
+  assert.equal(await page.locator('#beans [data-all]').count(), 0);
+});
+
 await scenario('refuses a bean without a name', {}, async ({ page, mock }) => {
   await page.click('#beans [data-add]');
   await page.fill('#bean-roaster', '리브레');
@@ -1010,6 +1066,69 @@ const withOwn = (mock) => {
   own.id = 'own'; own.isDefault = false; own.profile.title = '내 원본'; own.profile.steps[0].seconds = 11;
   mock.state.profiles.push(own);
 };
+const mixedProfiles = (mock) => {
+  const [turbo] = mock.state.profiles;
+  for (const p of mock.state.profiles) p.isDefault = true;
+  const add = (id, title, change) => { const p = structuredClone(turbo.profile); p.title = title; change(p); mock.state.profiles.push({ id, isDefault: false, visibility: 'visible', profile: p }); };
+  add('mine-same', 'B. Pressure / Fast one', (p) => { p.target_weight = 41; });         // brews like Turbo Shot
+  add('mine-name', 'D. Filter / Filter 3', (p) => { p.steps[0].seconds = 13; });        // too short a name to count
+  add('mine-lm', "C. Lever / Damian's LM Leva", (p) => { p.steps[0].seconds = 14; });   // the name of a built-in one
+  add('mine-only', 'A. Advanced / Only mine', (p) => { p.steps[0].seconds = 15; });
+};
+await scenario('profiles can be sorted out: own, built-in, overlapping; hidden ones come back', { prepare: mixedProfiles }, async ({ page, mock }) => {
+  const ids = () => page.locator('#sheet .list .item').evaluateAll((ns) => ns.map((n) => n.dataset.id));
+  const vis = (id) => mock.state.profiles.find((p) => p.id === id).visibility ?? 'visible';
+  const filter = (name) => page.click(`#pp-filter [data-filter="${name}"]`);
+  await page.click('#profile');
+  assert.equal((await ids()).length, 7);
+  await filter('own');
+  assert.deepEqual((await ids()).sort(), ['mine-lm', 'mine-name', 'mine-only', 'mine-same']);
+  await filter('default');
+  assert.equal((await ids()).length, 3);
+  // overlapping ones stand together, and the pane says why
+  await filter('twins');
+  assert.equal((await ids()).length, 4);
+  await page.click('#sheet .item[data-id="mine-same"]');
+  await expectText(page, '#pp-twin', /Turbo Shot.*추출 단계가 같/);
+  await page.click('#sheet .item[data-id="mine-lm"]');
+  await expectText(page, '#pp-twin', /LM Leva.*이름이 같/);
+  await page.screenshot({ path: path.join(out, 'profile-twins.png') });
+  // hide the one shown
+  await page.click('#pp-hide');
+  await until(() => vis('mine-lm') === 'hidden', 'hidden in Decaid');
+  await until(async () => (await ids()).length === 2, 'its twin has nothing to overlap with any more');
+  assert.equal(await page.locator('#sheet').isVisible(), true, 'the list stays open');
+  // the one in use cannot be hidden
+  await filter('all');
+  await page.click('#sheet .item.on');
+  await page.click('#pp-hide');
+  await expectText(page, '#notice', /지금 쓰는 프로파일/);
+  assert.equal(vis(await page.locator('#sheet .item.on').getAttribute('data-id')), 'visible');
+  // several at once
+  await page.click('#pp-many');
+  await filter('own');
+  await page.click('#sheet .item[data-id="mine-only"]');
+  await page.click('#sheet .item[data-id="mine-name"]');
+  await expectText(page, '#pp-apply', '2개 숨기기');
+  await page.screenshot({ path: path.join(out, 'profile-many.png') });
+  await page.click('#pp-apply');
+  await until(() => vis('mine-only') === 'hidden' && vis('mine-name') === 'hidden', 'both hidden');
+  await until(async () => (await ids()).join() === 'mine-same', 'they left the list');
+  // and back
+  await filter('hidden');
+  await until(async () => (await ids()).length === 3, 'the hidden ones are listed');
+  assert.equal(await page.locator('#pp-use').isVisible(), false, 'a hidden one is not used from here');
+  await page.click('#pp-all');
+  await expectText(page, '#pp-apply', '3개 다시 보이기');
+  await page.click('#pp-apply');
+  await until(() => ['mine-only', 'mine-name', 'mine-lm'].every((id) => vis(id) === 'visible'), 'shown again');
+  await until(async () => (await ids()).length === 0, 'nothing hidden is left');
+  await filter('all');
+  assert.equal((await ids()).length, 7);
+  const panel = await page.locator('#sheet .panel').evaluate((n) => { const r = n.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight; });
+  assert.ok(panel, 'fits the screen');
+});
+
 await scenario('beside the use button: change your own profile, or copy it and leave the original alone', { prepare: withOwn, refusesEqual: true }, async ({ page, mock }) => {
   await page.click('#profile');
   assert.equal(await page.locator('#pp-edit').isVisible(), false, 'a built-in profile can only be copied');

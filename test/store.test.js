@@ -5,8 +5,9 @@ import { startMock } from '../tools/mock-decaid.js';
 import { createApi } from '../js/api.js';
 import { createStore } from '../js/store.js';
 
-const setup = async (t, opts = {}) => {
+const setup = async (t, { before, ...opts } = {}) => {
   const mock = await startMock({ port: 0, skinPort: null, ...opts });
+  before?.(mock);
   const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
   const store = createStore(api, { debounceMs: 30, noticeMs: 10000 });
   t.after(async () => { store.close(); await mock.close(); });
@@ -618,4 +619,90 @@ test('a stored tank calibration is loaded', async (t) => {
   t.after(async () => { store.close(); await mock.close(); });
   await store.load();
   assert.equal(store.state.tankFull, 48.4);
+});
+
+// ---- the beans chosen last ----
+const RECENT = 'de1-glass/recent-beans';
+const manyBeans = (mock, n = 12) => {
+  for (let i = 4; i <= n; i++) {
+    mock.state.beans.push({ id: `bean-${i}`, roaster: 'Roaster', name: `Bean ${i}`, archived: false });
+    mock.state.batches.push({ id: `batch-${i}`, beanId: `bean-${i}`, roastLevel: null, archived: false });
+  }
+};
+const shotOf = (context) => ({ id: 'shot', timestamp: '2026-12-01T00:00:00Z', workflow: { context } });
+
+test('choosing a bean is remembered as the latest one, across a reload', async (t) => {
+  const { store, mock } = await setup(t);
+  assert.deepEqual(store.state.recentBeans, ['bean-1'], 'the bean in use counts');
+  await store.selectBean('bean-3');
+  assert.deepEqual(store.state.recentBeans, ['bean-3', 'bean-1']);
+  await until(() => mock.state.store[RECENT]?.ids?.[0] === 'bean-3');
+  const again = createStore(createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket }));
+  t.after(() => again.close());
+  await again.load();
+  assert.deepEqual(again.state.recentBeans, ['bean-3', 'bean-1']);
+});
+
+test('a bean that could not be chosen is not remembered', async (t) => {
+  const { store, mock } = await setup(t);
+  mock.control.failNext(/workflow/);
+  await store.selectBean('bean-3');
+  assert.deepEqual(store.state.recentBeans, ['bean-1']);
+});
+
+test('the first time, the beans of the latest shots count as chosen last', async (t) => {
+  const { store, mock } = await setup(t, { before: (m) => {
+    manyBeans(m);
+    m.state.shots = [
+      shotOf({ beanBatchId: 'batch-9' }), shotOf({ beanBatchId: 'batch-9' }),
+      shotOf({ beanBatchId: null, coffeeName: 'Bean 7', coffeeRoaster: 'Roaster' }), // an older record without the link
+      shotOf({ beanBatchId: 'batch-gone', coffeeName: 'Unknown' }), shotOf(undefined), shotOf({ beanBatchId: 'batch-4' }),
+    ];
+  } });
+  await until(() => store.state.recentBeans.length === 4);
+  assert.deepEqual(store.state.recentBeans, ['bean-1', 'bean-9', 'bean-7', 'bean-4']);
+  await until(() => mock.state.store[RECENT]?.ids?.length === 4);
+  const again = createStore(createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket }));
+  t.after(() => again.close());
+  await again.load();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(mock.state.shotReads, 1, 'the shots are read only that once');
+});
+
+test('remembered beans that could not be read are not written over', async (t) => {
+  const { store, mock } = await setup(t, { before: (m) => { m.state.store[RECENT] = { ids: ['bean-2'] }; m.control.failNext(/recent-beans/); } });
+  await store.selectBean('bean-3');
+  await until(() => mock.state.store[RECENT].ids[0] === 'bean-3');
+  assert.deepEqual(mock.state.store[RECENT].ids, ['bean-3', 'bean-1', 'bean-2']);
+});
+
+test('profiles can be hidden in Decaid and shown again, the built-in ones too, but not the one in use', async (t) => {
+  const { store, mock } = await setup(t);
+  mock.state.profiles[1].isDefault = true;
+  const [used, other, third] = store.state.profiles.map((p) => p.id);
+  assert.equal(store.state.profileId, used);
+  assert.equal(await store.showProfiles([used, other, third], false), 2);
+  assert.deepEqual(store.state.profiles.map((p) => p.id), [used]);
+  assert.equal(mock.state.profiles.find((p) => p.id === other).visibility, 'hidden');
+  assert.deepEqual((await store.hiddenProfiles()).map((p) => p.id).sort(), [other, third].sort());
+  assert.equal(await store.showProfiles([other], true), 1);
+  assert.deepEqual(store.state.profiles.map((p) => p.id), [used, other]);
+  assert.equal(mock.state.profiles.find((p) => p.id === other).visibility, 'visible');
+  assert.deepEqual((await store.hiddenProfiles()).map((p) => p.id), [third]);
+});
+test('a profile that could not be hidden stays in the list, and that is said', async (t) => {
+  const { store, mock } = await setup(t);
+  const [, other, third] = store.state.profiles.map((p) => p.id);
+  mock.control.failNext(/visibility/);
+  assert.equal(await store.showProfiles([other, third], false), 1);
+  assert.equal(store.state.profiles.some((p) => p.id === other), true);
+  assert.equal(store.state.profiles.some((p) => p.id === third), false);
+  assert.match(store.state.notice, /1개/);
+});
+test('saving something equal to a hidden profile says where it is', async (t) => {
+  const { store } = await setup(t);
+  const other = store.state.profiles[1];
+  await store.showProfiles([other.id], false);
+  const result = await store.saveProfile({ ...structuredClone(other.profile), title: 'New name' }, { copy: true });
+  assert.match(result.error, /숨김/);
 });

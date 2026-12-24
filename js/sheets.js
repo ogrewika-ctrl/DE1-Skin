@@ -1,13 +1,16 @@
 // Pickers, menus and registration dialogs shown over the main screen.
-import { ROAST_LEVELS, profileTemperature, TOOLS, toolText, isSteamOn, chargingText, waterPercent } from './logic.js';
+import { ROAST_LEVELS, profileTemperature, TOOLS, roastAge, toolText, isSteamOn, chargingText, waterPercent } from './logic.js';
 import { drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 import { readSimple } from './simple-profile.js';
+import { twins } from './profile-list.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const icon = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const PENCIL = icon('<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13.5 6.500l4 4"/>');
+const MORE = icon('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
+const HIDE = icon('<path d="M10 5.200A9.600 9.600 0 0 1 12 5c5 0 8.500 4.500 9.500 7a13 13 0 0 1-2.600 3.700M6.500 6.700A13.500 13.500 0 0 0 2.500 12c1 2.500 4.500 7 9.500 7a9.600 9.600 0 0 0 5-1.500"/><path d="M4 4l16 16"/>');
 const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
 
 export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile, pad }) {
@@ -25,58 +28,158 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
 
   // The list on the left; the tapped profile's planned graph, notes and a few facts on the right.
   // Tapping only shows a profile: "이 프로파일 쓰기", or a second tap on it, loads it.
+  // Profiles not wanted can be hidden, one by one or several at once, and brought back from "숨김".
+  const FILTERS = [['all', '전체'], ['own', '내 것'], ['default', '기본'], ['twins', '겹침'], ['hidden', '숨김']];
+  const NOTHING = { own: '직접 만들거나 가져온 프로파일이 없어요.', default: '기본 프로파일이 없어요.', twins: '겹치는 프로파일이 없어요.', hidden: '숨긴 프로파일이 없어요.' };
   function pickProfile() {
     const s = store.state;
-    const sorted = [...s.profiles].sort((a, b) => a.title.localeCompare(b.title));
-    const panel = open(`<h2>프로파일</h2><div class="pp-body"><div class="pp-side">${
-      sorted.length > 8 ? '<input id="list-search" type="search" placeholder="이름으로 찾기" autocomplete="off" autocapitalize="off">' : ''
-    }<div class="list">${
-      sorted.map((p) => item(p.title, `data-id="${esc(p.id)}"`, p.id === s.profileId ? 'on' : '')).join('')
-    }</div></div><section id="pp" class="pp"><h3 id="pp-title"></h3><div class="pp-graph"><canvas id="pp-graph"></canvas></div><p id="pp-key" class="pp-key"><i class="k-pressure"></i>압력 <i class="k-flow"></i>유량 <i class="k-temp"></i>온도 ÷10</p><p id="pp-facts" class="pp-facts"></p><p id="pp-notes" class="pp-notes"></p><div class="row pp-do"><button type="button" class="btn" id="pp-edit">${PENCIL}원본 수정</button><button type="button" class="btn" id="pp-copy">${COPY}복사해서 수정</button><button type="button" class="btn primary" id="pp-use">✓ 이 프로파일 쓰기</button></div></section></div>`, 'profiles');
+    const panel = open(`<div class="pp-top"><h2>프로파일</h2><button type="button" class="btn" id="pp-many">여러 개 정리</button></div><div class="pp-body"><div class="pp-side">${
+      s.profiles.length > 8 ? '<input id="list-search" type="search" placeholder="이름으로 찾기" autocomplete="off" autocapitalize="off">' : ''
+    }<div id="pp-filter" class="seg" role="group" aria-label="목록 고르기">${FILTERS.map(([id, name]) => `<button type="button" data-filter="${id}">${name}</button>`).join('')}</div><div class="list"></div></div><section id="pp" class="pp"><h3 id="pp-title"></h3><div class="pp-graph"><canvas id="pp-graph"></canvas></div><p id="pp-key" class="pp-key"><i class="k-pressure"></i>압력 <i class="k-flow"></i>유량 <i class="k-temp"></i>온도 ÷10</p><p id="pp-facts" class="pp-facts"></p><p id="pp-twin" class="pp-twin"></p><p id="pp-notes" class="pp-notes"></p><div class="row pp-do"><button type="button" class="btn" id="pp-hide" aria-label="이 프로파일을 목록에서 숨기기">${HIDE}</button><button type="button" class="btn" id="pp-edit">${PENCIL}원본 수정</button><button type="button" class="btn" id="pp-copy">${COPY}복사해서 수정</button><button type="button" class="btn primary" id="pp-use">✓ 이 프로파일 쓰기</button><button type="button" class="btn" id="pp-all">모두 고르기</button><button type="button" class="btn primary" id="pp-apply"></button></div></section></div>`, 'profiles');
+    const $ = (id) => panel.querySelector(`#${id}`);
+    const list = panel.querySelector('.list');
+    let filter = 'all';
+    let hidden = [];
+    let alike = new Map();
     let shown = null;
+    let tapped = null;        // a second tap loads only what was tapped before, not what came up by itself
+    let many = false;          // choosing several to hide or bring back
+    const chosen = new Set();
+    let busy = false;
+
+    const entries = () => {
+      const sorted = [...(filter === 'hidden' ? hidden : s.profiles)].sort((a, b) => a.title.localeCompare(b.title));
+      if (filter === 'own') return sorted.filter((p) => !p.isDefault);
+      if (filter === 'default') return sorted.filter((p) => p.isDefault);
+      if (filter !== 'twins') return sorted;
+      // overlapping ones stand together, the groups in the order of their first name
+      const first = new Map();
+      for (const p of sorted) { const g = alike.get(p.id)?.group; if (g !== undefined && !first.has(g)) first.set(g, first.size); }
+      return sorted.filter((p) => alike.has(p.id)).sort((a, b) => first.get(alike.get(a.id).group) - first.get(alike.get(b.id).group));
+    };
+    const find = (id) => (filter === 'hidden' ? hidden : s.profiles).find((p) => p.id === id);
+
+    const bar = () => {
+      const picking = many || filter === 'hidden'; // hidden profiles are only ever brought back
+      const entry = find(shown);
+      for (const id of ['pp-hide', 'pp-copy', 'pp-use']) { $(id).hidden = picking; $(id).disabled = !entry; }
+      $('pp-edit').hidden = picking || !entry || entry.isDefault; // Decaid does not let a built-in profile be changed
+      // no "all" among overlapping ones: that would hide both of a pair
+      $('pp-all').hidden = !picking || filter === 'twins' || !list.querySelector('.item');
+      $('pp-apply').hidden = !picking;
+      $('pp-apply').disabled = busy || chosen.size === 0;
+      $('pp-apply').textContent = `${chosen.size}개 ${filter === 'hidden' ? '다시 보이기' : '숨기기'}`;
+      $('pp-many').hidden = filter === 'hidden';
+      $('pp-many').textContent = many ? '정리 끝내기' : '여러 개 정리';
+      for (const b of list.querySelectorAll('.item')) {
+        b.classList.toggle('looking', b.dataset.id === shown);
+        b.classList.toggle('picked', chosen.has(b.dataset.id));
+      }
+    };
+    const search = () => {
+      const want = ($('list-search')?.value ?? '').trim().toLowerCase();
+      for (const b of list.querySelectorAll('.item')) b.hidden = !b.dataset.title.includes(want);
+    };
     const show = (id) => {
-      const entry = s.profiles.find((p) => p.id === id);
-      if (!entry) return;
-      shown = id;
-      for (const b of panel.querySelectorAll('.list .item')) b.classList.toggle('looking', b.dataset.id === id);
-      const profile = entry.profile ?? {};
+      const entry = find(id);
+      shown = entry ? id : null;
+      const profile = entry?.profile ?? {};
       const kind = readSimple(profile)?.kind;
       const temperature = profileTemperature(profile);
       const weight = Number(profile.target_weight);
       const view = preview(profile);
-      panel.querySelector('#pp-title').textContent = entry.title;
-      panel.querySelector('#pp-facts').textContent = [
+      $('pp-title').textContent = entry?.title ?? '';
+      $('pp-facts').textContent = !entry ? '' : [
         `단계 ${profile.steps?.length ?? 0}개`,
         view.total > 0 ? `약 ${Math.round(view.total)}초` : null,
         temperature != null ? `${temperature.toFixed(1)}°C` : null,
         weight > 0 ? `${weight.toFixed(1)} g에서 정지` : null,
         kind === 'pressure' ? '압력 프로파일' : kind === 'flow' ? '유량 프로파일' : '고급 프로파일',
+        entry.isDefault ? '기본 제공' : null,
       ].filter(Boolean).join(' · ');
+      const twin = filter === 'hidden' ? null : alike.get(id);
+      $('pp-twin').textContent = twin ? `겹침: ${twin.others.map((o) => s.profiles.find((p) => p.id === o)?.title).join(', ')} — ${twin.why === 'steps' ? '추출 단계가 같아요' : '이름이 같아요'}` : '';
       const notes = String(profile.notes ?? '').trim();
-      const notesEl = panel.querySelector('#pp-notes');
-      notesEl.textContent = notes || '설명이 없어요.';
-      notesEl.classList.toggle('empty', !notes);
-      notesEl.scrollTop = 0;
-      panel.querySelector('#pp-edit').hidden = entry.isDefault; // Decaid does not let a built-in profile be changed
-      drawPreview(panel.querySelector('#pp-graph'), view);
+      $('pp-notes').textContent = entry ? notes || '설명이 없어요.' : '';
+      $('pp-notes').classList.toggle('empty', !notes);
+      $('pp-notes').scrollTop = 0;
+      drawPreview($('pp-graph'), view);
+      bar();
     };
+    // Draws the list again; what was shown stays shown while it is still there, otherwise the one that took its place.
+    const refresh = (near = 0) => {
+      alike = twins(s.profiles);
+      const rows = entries();
+      for (const id of [...chosen]) if (!rows.some((p) => p.id === id)) chosen.delete(id);
+      for (const b of panel.querySelectorAll('[data-filter]')) b.classList.toggle('on', b.dataset.filter === filter);
+      let group = null;
+      list.innerHTML = rows.map((p) => {
+        const g = filter === 'twins' ? alike.get(p.id).group : null;
+        const starts = g !== null && group !== null && g !== group;
+        group = g;
+        return `<button type="button" class="item${p.id === s.profileId ? ' on' : ''}${starts ? ' starts' : ''}" data-id="${esc(p.id)}" data-title="${esc(p.title.toLowerCase())}">${esc(p.title)}</button>`;
+      }).join('') || `<p class="hint">${NOTHING[filter] ?? ''}</p>`;
+      search();
+      show(rows.some((p) => p.id === shown) ? shown : (rows[Math.min(near, rows.length - 1)]?.id ?? null));
+    };
+    const turnTo = async (next) => {
+      filter = next;
+      tapped = null;
+      chosen.clear();
+      if (next === 'hidden') {
+        try { hidden = await store.hiddenProfiles(); } catch { hidden = []; store.say('숨긴 프로파일을 불러오지 못했습니다.'); }
+        if (filter !== 'hidden' || sheet.hidden) return; // another list was chosen meanwhile
+      }
+      refresh();
+      list.scrollTop = 0;
+    };
+    const apply = async (ids, visible) => {
+      if (busy) return;
+      busy = true;
+      tapped = null;
+      bar();
+      const near = [...list.querySelectorAll('.item')].findIndex((b) => b.dataset.id === ids[0]);
+      const done = await store.showProfiles(ids, visible);
+      busy = false;
+      if (visible) hidden = hidden.filter((h) => !s.profiles.some((p) => p.id === h.id));
+      if (!panel.isConnected) return;
+      const at = list.scrollTop;
+      refresh(Math.max(0, near));
+      list.scrollTop = at;
+      if (done === ids.length) store.say(visible ? `${done}개를 다시 목록에 넣었어요.` : `${done}개를 숨겼어요. "숨김"에서 되돌릴 수 있어요.`);
+    };
+    const inUse = () => store.say('지금 쓰는 프로파일은 숨길 수 없어요. 다른 프로파일로 바꾼 뒤 숨겨 주세요.');
     const use = (id) => { close(); store.selectProfile(id); };
-    panel.querySelector('#list-search')?.addEventListener('input', (e) => {
-      const want = e.target.value.trim().toLowerCase();
-      for (const b of panel.querySelectorAll('.item')) b.hidden = !b.textContent.toLowerCase().includes(want);
-    });
-    panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
-    show(s.profileId ?? sorted[0]?.id);
-    if (!shown) for (const b of panel.querySelectorAll('.pp-do .btn')) b.disabled = true;
+
+    $('list-search')?.addEventListener('input', search);
     panel.addEventListener('click', (e) => {
+      const next = e.target.closest('[data-filter]')?.dataset.filter;
+      if (next) return turnTo(next);
       const edit = e.target.closest('#pp-edit, #pp-copy');
       if (edit) { close(); return shown && onEditProfile(shown, edit.id === 'pp-copy'); }
       if (e.target.closest('#pp-use')) return shown && use(shown);
+      if (e.target.closest('#pp-hide')) return shown && (shown === s.profileId ? inUse() : apply([shown], false));
+      if (e.target.closest('#pp-many')) { many = !many; chosen.clear(); return bar(); }
+      if (e.target.closest('#pp-apply')) return apply([...chosen], filter === 'hidden');
+      if (e.target.closest('#pp-all')) {
+        for (const b of list.querySelectorAll('.item:not([hidden])')) if (filter === 'hidden' || b.dataset.id !== s.profileId) chosen.add(b.dataset.id);
+        return bar();
+      }
       const id = e.target.closest('.item')?.dataset.id;
       if (!id) return;
-      if (id === shown) return use(id);
+      if (many || filter === 'hidden') {
+        if (chosen.has(id)) chosen.delete(id);
+        else if (filter !== 'hidden' && id === s.profileId) inUse();
+        else chosen.add(id);
+        return show(id);
+      }
+      if (id === tapped) return use(id);
+      tapped = id;
       show(id);
     });
+    shown = s.profileId;
+    refresh();
+    list.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
   }
 
   function pickGrinder() {
@@ -158,6 +261,29 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       close();
       if (bean) store.editBean(bean.id, { roaster, name, roast, ...more });
       else store.addBean({ roaster, name, roast, ...more });
+    });
+  }
+
+  // Every bean, by roaster and name. The dots beside one open its own menu (edit, put away).
+  function pickBean() {
+    const s = store.state;
+    const sorted = [...s.beans].sort((a, b) => a.roaster.localeCompare(b.roaster) || a.name.localeCompare(b.name));
+    const panel = open(`<h2>원두</h2><input id="list-search" type="search" placeholder="원두 이름이나 로스터리로 찾기" autocomplete="off" autocapitalize="off"><div class="list">${
+      sorted.map((b) => `<div class="item-row"><button type="button" class="item two${b.id === s.beanId ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${
+        esc([b.roaster, b.roast, roastAge(b.roastDate)].filter(Boolean).join(' · '))}</span></button><button type="button" class="item more" data-more="${esc(b.id)}" aria-label="${esc(b.name)} 수정 · 보관">${MORE}</button></div>`).join('')
+    }</div>`);
+    panel.querySelector('#list-search').addEventListener('input', (e) => {
+      const want = e.target.value.trim().toLowerCase();
+      for (const row of panel.querySelectorAll('.item-row')) row.hidden = !row.textContent.toLowerCase().includes(want);
+    });
+    panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
+    panel.addEventListener('click', (e) => {
+      const more = e.target.closest('[data-more]')?.dataset.more;
+      if (more) return beanMenu(more);
+      const id = e.target.closest('[data-id]')?.dataset.id;
+      if (!id) return;
+      close();
+      store.selectBean(id);
     });
   }
 
@@ -284,5 +410,5 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  return { pickProfile, pickGrinder, beanForm, beanMenu, settingsMenu, visualizerForm, valueForm, toolPanel, close };
+  return { pickProfile, pickGrinder, beanForm, pickBean, beanMenu, settingsMenu, visualizerForm, valueForm, toolPanel, close };
 }

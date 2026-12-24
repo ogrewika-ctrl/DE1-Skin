@@ -281,3 +281,16 @@ export function roastAge(date, now = new Date()) {
   const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
   return days > 0 ? `${days}일째` : days === 0 ? '오늘 로스팅' : '';
 }
+// The beans chosen last, newest first. More are kept than are shown, so putting one away brings back the one before it.
+export function touchRecent(recent, id, keep = 20) {
+  return id ? [id, ...recent.filter((x) => x !== id)].slice(0, keep) : recent;
+}
+// The few beans on the main screen: the one in use, those chosen last, then others from the list if there is room.
+// They stay in the order of the list, so choosing one does not move the buttons under the finger.
+export const BEANS_SHOWN = 5;
+export function beanRow(beans, recent, currentId, max = BEANS_SHOWN) {
+  const known = new Set(beans.map((b) => b.id));
+  const order = new Set([currentId, ...recent, ...known].filter((id) => known.has(id)));
+  const shown = new Set([...order].slice(0, max));
+  return beans.filter((b) => shown.has(b.id));
+}

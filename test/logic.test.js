@@ -263,3 +263,25 @@ test('goalShare is how full the cup is, 0 to 1', () => {
   assert.equal(L.goalShare(18, 0), 0, 'no goal set');
   assert.equal(L.goalShare(undefined, 36), 0);
 });
+
+const beanList = (n) => Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}` }));
+const rowIds = (...args) => L.beanRow(...args).map((b) => b.id);
+test('beanRow shows the five beans chosen last, each keeping its place in the list', () => {
+  const beans = beanList(9);
+  assert.deepEqual(rowIds(beans, ['b8', 'b2', 'b7', 'b4', 'b6', 'b1'], 'b8'), ['b2', 'b4', 'b6', 'b7', 'b8']);
+  // choosing one that is already there moves nothing
+  assert.deepEqual(rowIds(beans, ['b2', 'b8', 'b7', 'b4', 'b6', 'b1'], 'b2'), ['b2', 'b4', 'b6', 'b7', 'b8']);
+});
+test('beanRow always holds the bean in use, skips beans that are gone and fills up from the list', () => {
+  const beans = beanList(9);
+  assert.deepEqual(rowIds(beans, ['b1', 'b2', 'b3', 'b4', 'b5'], 'b9'), ['b1', 'b2', 'b3', 'b4', 'b9']);
+  assert.deepEqual(rowIds(beans, ['gone', 'b9'], null), ['b1', 'b2', 'b3', 'b4', 'b9']);
+  assert.deepEqual(rowIds(beanList(3), [], 'b2'), ['b1', 'b2', 'b3']);
+  assert.deepEqual(rowIds([], ['b1'], 'b1'), []);
+});
+test('touchRecent puts a bean first, once', () => {
+  assert.deepEqual(L.touchRecent(['a', 'b', 'c'], 'c'), ['c', 'a', 'b']);
+  assert.deepEqual(L.touchRecent([], 'a'), ['a']);
+  assert.deepEqual(L.touchRecent(['a'], null), ['a']);
+  assert.equal(L.touchRecent(Array.from({ length: 40 }, (_, i) => `x${i}`), 'a').length, 20);
+});

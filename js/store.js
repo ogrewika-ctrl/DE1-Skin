@@ -2,7 +2,7 @@
 import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, touchRecent, BEANS_SHOWN,
 } from './logic.js';
 
 const NS = 'de1-glass';
@@ -20,7 +20,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     scale: { connected: false, weight: 0, weightFlow: null },
     water: null, tankFull: null,
     workflow: null, profiles: [], beans: [], grinders: [],
-    beanId: null, profileId: null, tempDelta: 0,
+    beanId: null, profileId: null, tempDelta: 0, recentBeans: [],
     visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, charging: null, simulated: null,
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
@@ -36,6 +36,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   let shotEndedAt = 0;
   let startedAt = 0;
   let combosLoaded = false;
+  let recentLoaded = false;
   let chain = Promise.resolve(true); // workflow requests go out one at a time, in order
   let inflight = 0;
   let selecting = 0;       // a bean/profile/grinder choice is being saved
@@ -236,7 +237,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
         Object.assign(patch.context, remembered.context);
         if (base) patch.profile = shiftProfile(base, remembered.tempDelta);
       }
-      await sendWorkflow(patch);
+      if (await sendWorkflow(patch)) rememberBean(id);
     });
   }
 
@@ -259,6 +260,9 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const rec = inPlace
         ? await api.put(`/profiles/${current.id}`, { profile })
         : await api.post('/profiles', { profile, parentId: current?.id ?? null });
+      if (!inPlace && rec?.visibility && rec.visibility !== 'visible') {
+        return { error: `값이 똑같은 프로파일이 숨김 목록에 있습니다 (${rec.profile?.title ?? ''}). 프로파일 목록의 "숨김"에서 다시 보이게 하거나 값을 바꿔 주세요.` };
+      }
       const same = !inPlace && state.profiles.find((p) => p.id === rec?.id);
       if (same || (rec?.profile?.title && rec.profile.title !== profile.title)) {
         return { error: `값이 똑같은 프로파일이 이미 있습니다 (${same ? same.title : rec.profile.title}). 값을 하나 이상 바꾼 뒤 저장해 주세요.` };
@@ -274,6 +278,27 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       return { error: `프로파일을 저장하지 못했습니다.${err?.status === 400 ? ' 값이 똑같은 다른 프로파일이 이미 있을 수 있습니다.' : ''}` };
     }
   }
+
+  const toEntry = (p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile, isDefault: p.isDefault === true });
+
+  // Hiding is Decaid's own mark on a profile: nothing is erased, and it leaves the lists of the other skins too.
+  // Returns how many were changed. The profile in use stays.
+  async function showProfiles(ids, visible) {
+    let done = 0, failed = 0;
+    for (const id of ids) {
+      if (!visible && id === state.profileId) continue;
+      try {
+        const rec = await api.put(`/profiles/${encodeURIComponent(id)}/visibility`, { visibility: visible ? 'visible' : 'hidden' });
+        state.profiles = state.profiles.filter((p) => p.id !== id);
+        if (visible) state.profiles.push(toEntry(rec));
+        done++;
+      } catch { failed++; }
+    }
+    if (failed) notify(`프로파일 ${failed}개를 ${visible ? '다시 보이게 하지' : '숨기지'} 못했습니다.`);
+    emit();
+    return done;
+  }
+  const hiddenProfiles = async () => ((await api.get('/profiles?visibility=hidden')) ?? []).map(toEntry);
 
   const beanContext = (bean) => ({
     beanBatchId: bean.batchId ?? null,
@@ -496,6 +521,38 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   }
   const asObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
+  // The beans chosen last, for the short row on the main screen.
+  function rememberBean(id) {
+    if (state.recentBeans[0] === id) return;
+    state.recentBeans = touchRecent(state.recentBeans, id);
+    emit();
+    return saveRecent();
+  }
+  async function saveRecent() {
+    if (!recentLoaded) {
+      // as with the remembered values: never write over what could not be read
+      const stored = await readKv('recent-beans');
+      if (!stored.ok) return;
+      state.recentBeans = [...new Set([...state.recentBeans, ...asIds(stored.value)])];
+      recentLoaded = true;
+    }
+    api.post(`/store/${NS}/recent-beans`, { ids: state.recentBeans }).catch(() => {});
+  }
+  const asIds = (v) => (Array.isArray(v?.ids) ? v.ids.filter((id) => typeof id === 'string') : []);
+  // Nothing remembered yet: the beans of the latest shots are the ones used last. Read once, then remembered.
+  async function recentFromShots(batchOwner) {
+    let shots;
+    try { shots = (await api.get('/shots?limit=100'))?.items ?? []; } catch { return; }
+    const used = shots.map((shot) => {
+      const c = shot?.workflow?.context ?? {};
+      return batchOwner.get(c.beanBatchId)
+        ?? state.beans.find((b) => c.coffeeName && b.roaster === c.coffeeRoaster && (b.name === c.coffeeName || beanContext(b).coffeeName === c.coffeeName))?.id;
+    }).filter(Boolean);
+    state.recentBeans = [...new Set([...state.recentBeans, ...used])].slice(0, 20);
+    emit();
+    saveRecent();
+  }
+
   async function saveCombo() {
     combos[comboKey(state.beanId, profileTitle())] = makeCombo(state);
     if (!combosLoaded) {
@@ -548,12 +605,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function load() {
     const safe = (p, fallback) => p.catch(() => fallback);
     // The lists must load: showing "no beans" after a failed read would invite registering them again.
-    const [workflow, profiles, beans, grinders, combosStored, steamStored, tankStored, viz, plugins, settings, info] = await Promise.all([
+    const [workflow, profiles, beans, grinders, combosStored, recentStored, steamStored, tankStored, viz, plugins, settings, info] = await Promise.all([
       api.get('/workflow'),
       api.get('/profiles'),
       api.get('/beans'),
       api.get('/grinders'),
       readKv('combos'),
+      readKv('recent-beans'),
       readKv('steam'),
       readKv('tank'),
       safe(api.get('/plugins/visualizer.reaplugin/settings'), null),
@@ -561,12 +619,14 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       safe(api.get('/settings'), null),
       safe(api.get('/machine/info'), null),
     ]);
-    state.profiles = (profiles ?? []).map((p) => ({ id: p.id, title: p.profile?.title ?? '이름 없음', profile: p.profile, isDefault: p.isDefault === true }));
+    state.profiles = (profiles ?? []).map(toEntry);
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
     state.beans = (beans ?? []).map((b, i) => toBean(b, (batches[i] ?? []).at(-1)));
     state.grinders = (grinders ?? []).map((g) => ({ id: g.id, model: g.model, step: g.settingSmallStep ?? 0.5 }));
     combos = asObject(combosStored.value);
     combosLoaded = combosStored.ok;
+    state.recentBeans = asIds(recentStored.value);
+    recentLoaded = recentStored.ok;
     steamMemory = steamStored.value?.remembered ?? null;
     state.tankFull = tankStored.value?.fullMm > 0 ? tankStored.value.fullMm : null;
     // The settings screen is a separate plugin and is not always installed.
@@ -577,7 +637,12 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     adoptVisualizer(viz);
     state.ghc = typeof info?.GHC === 'boolean' ? info.GHC : null;
     adopt(workflow);
+    // the bean in use counts too: it may have been chosen in DYE2
+    state.recentBeans = touchRecent(state.recentBeans, state.beanId);
     state.ready = true;
+    if (recentStored.ok && !recentStored.value && state.beans.length > BEANS_SHOWN) {
+      recentFromShots(new Map(state.beans.flatMap((b, i) => (batches[i] ?? []).map((batch) => [batch.id, b.id]))));
+    }
 
     closers.push(api.stream('/machine/snapshot', onSnapshot, (s) => { state.apiUp = s === 'open'; emit(); }));
     closers.push(api.stream('/scale/snapshot', (msg) => {
@@ -605,7 +670,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, adjust, set, saveProfile, selectBean, selectProfile, selectGrinder,
+    load, close, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder,
     start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, nextCharging, calibrateTank, resetTank,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };

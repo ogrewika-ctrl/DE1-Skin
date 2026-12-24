@@ -39,7 +39,7 @@ function seedState(seed) {
     { id: 'grinder-1', model: 'OZIK BOLD MK2', settingType: 'numeric', settingSmallStep: 0.1, settingBigStep: 1, archived: false },
   ];
   return {
-    profiles, beans, batches, grinders, store: {},
+    profiles, beans, batches, grinders, store: {}, shots: [],
     workflow: {
       id: 'workflow-1', name: 'Workflow', description: '',
       profile: structuredClone(profiles[0].profile),
@@ -141,7 +141,17 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       if (body?.context === null || body?.context?.targetYield === null) return [400, { error: 'targetYield' }];
       merge(state.workflow, body ?? {}); return [200, state.workflow];
     }
-    if (p === '/profiles' && method === 'GET') return [200, state.profiles];
+    if (p === '/profiles' && method === 'GET') {
+      const want = url.searchParams.get('visibility') ?? 'visible';
+      return [200, state.profiles.filter((x) => (x.visibility ?? 'visible') === want)];
+    }
+    if ((m = p.match(/^\/profiles\/([^/]+)\/visibility$/)) && method === 'PUT') {
+      const rec = state.profiles.find(x => x.id === decodeURIComponent(m[1]));
+      if (!rec || !['visible', 'hidden', 'deleted'].includes(body?.visibility)) return [400, { error: 'Invalid request' }];
+      if (rec.isDefault && body.visibility === 'deleted') return [400, { error: 'Cannot delete default profiles, only hide them' }];
+      rec.visibility = body.visibility;
+      return [200, rec];
+    }
     if ((m = p.match(/^\/profiles\/([^/]+)$/)) && method === 'PUT') {
       const rec = state.profiles.find(x => x.id === decodeURIComponent(m[1]));
       if (!rec) return [404, { error: 'not found' }];
@@ -158,6 +168,11 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       const rec = { id: `profile:new-${state.profiles.length + 1}`, profile: body.profile, parentId: body.parentId ?? null, isDefault: false, visibility: 'visible' };
       state.profiles.push(rec);
       return [201, rec];
+    }
+    if (p === '/shots' && method === 'GET') { // newest first, as Decaid
+      const limit = Number(url.searchParams.get('limit') ?? 20);
+      state.shotReads = (state.shotReads ?? 0) + 1;
+      return [200, { items: state.shots.slice(0, limit), total: state.shots.length, limit, offset: 0 }];
     }
     if (p === '/beans' && method === 'GET') return [200, visible(state.beans, url)];
     if (p === '/beans' && method === 'POST') {

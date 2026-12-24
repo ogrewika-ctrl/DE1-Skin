@@ -58,16 +58,22 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .top { display: flex; align-items: stretch; gap: var(--u); min-width: 0; }
 .beans { display: flex; gap: calc(var(--u) * .7); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
 .beans::-webkit-scrollbar { display: none; }
-.bean { flex: none; max-width: calc(var(--u) * 20); padding: calc(var(--u) * .8) calc(var(--u) * 1.2); }
+/* the buttons give way to each other, so the row fits without swiping; the one in use gives way last */
+.bean { flex: 0 1 auto; min-width: calc(var(--u) * 6); max-width: calc(var(--u) * 20); padding: calc(var(--u) * .8) calc(var(--u) * 1.2); }
 .bean b, .bean span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bean b { font-size: calc(var(--u) * 1.35); }
 .bean span { color: var(--dim); font-size: calc(var(--u) * 1.05); }
-.bean.on { background: var(--glass-fill-strong); border-color: rgba(255, 255, 255, .75); }
+.bean.on { flex-shrink: .35; background: var(--glass-fill-strong); border-color: rgba(255, 255, 255, .75); }
 .bean em { font-style: normal; color: rgba(255, 255, 255, .85); font-size: calc(var(--u) * 1.05); white-space: nowrap; }
 .bean:has(em) { display: grid; grid-template-columns: minmax(0, auto) auto; column-gap: calc(var(--u) * .7); align-content: center; justify-content: start; }
 .bean:has(em) b { grid-column: 1 / -1; }
 .bean.on span { color: rgba(255, 255, 255, .85); }
-.bean.add { display: grid; place-items: center; padding-inline: calc(var(--u) * 1.4); color: var(--dim); font-size: calc(var(--u) * 1.3); }
+/* with a full row the name gets both lines; the roaster is in the list and on the bean in use */
+.beans:has(.all) .bean[data-id]:not(.on) span { display: none; }
+.beans:has(.all) .bean[data-id]:not(.on) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+.bean.all { flex: none; min-width: 44px; display: grid; justify-items: center; align-content: center; gap: 1px; padding-inline: calc(var(--u) * 1.1); }
+.bean.all svg { width: calc(var(--u) * 1.9); height: calc(var(--u) * 1.9); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.bean.add { flex: none; min-width: 44px; display: grid; place-items: center; padding-inline: calc(var(--u) * 1.4); color: var(--dim); font-size: calc(var(--u) * 1.3); }
 .bean.add.empty { color: var(--fg); }
 
 .status { flex: none; background: none; border: 0; padding: 0 calc(var(--u) * .4); text-align: right; white-space: nowrap; display: flex; flex-direction: column; justify-content: center; }
@@ -328,6 +334,14 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .panel.profiles { width: min(calc(var(--u) * 96), 100%); height: calc(100vh - var(--u) * 8); }
 .pp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 38fr 62fr; gap: calc(var(--u) * 1.6); }
 .pp-side { min-height: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); }
+.pp-top { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1); }
+.pp-side .seg { flex: none; display: flex; }
+.pp-side .seg button { flex: 1; min-height: 44px; padding-inline: 0; text-align: center; font-size: calc(var(--u) * 1.25); }
+.pp-twin { margin: 0; font-size: calc(var(--u) * 1.25); color: var(--warn); }
+.pp-twin:empty { display: none; }
+.panel .item.starts { margin-top: calc(var(--u) * 1.4); } /* the next pair of overlapping profiles */
+.panel .item.picked { background: rgba(134, 200, 255, .26); border-color: var(--c-flow); }
+.panel .item.picked::before { content: "✓ "; font-weight: 700; }
 .panel .item.looking { border-color: rgba(255, 255, 255, .45); }
 .pp { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1); padding-left: calc(var(--u) * 1.6); border-left: 1px solid var(--glass-edge); }
 .pp h3 { margin: 0; font-size: calc(var(--u) * 1.7); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -341,11 +355,17 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .pp-notes { flex: 1; min-height: 0; margin: 0; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: calc(var(--u) * 1.35); line-height: 1.5; -webkit-user-select: text; user-select: text; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
 .pp-notes.empty { color: var(--dim); }
 .pp-do { flex: none; }
+.pp-do #pp-hide, .pp-do #pp-all { margin-right: auto; padding-inline: calc(var(--u) * 1.4); min-width: 44px; }
 .pp-do .btn { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); white-space: nowrap; }
 .pp-do .btn[hidden] { display: none; }
 .pp-do svg { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); }
 .panel .item-row { flex: none; display: flex; gap: calc(var(--u) * .5); }
 .panel .item-row .item:first-child { flex: 1; min-width: 0; }
+.panel .item.two b, .panel .item.two span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.panel .item.two { padding-block: calc(var(--u) * .8); }
+.panel .item.two span { color: var(--dim); font-size: calc(var(--u) * 1.15); }
+.panel .item.more { display: grid; place-items: center; min-width: 48px; }
+.panel .item.more svg { width: calc(var(--u) * 2); height: calc(var(--u) * 2); stroke-width: 3; }
 .panel .item.remove, .panel .btn.danger { color: #ffb4a8; }
 
 /* ---- number keypad: the value with - and + on the left, keys on the right. No system keyboard. ---- */

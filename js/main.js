@@ -114,6 +114,7 @@ mountUi(root, store, {
   onPickProfile: sheets.pickProfile,
   onPickGrinder: sheets.pickGrinder,
   onAddBean: () => sheets.beanForm(),
+  onPickBean: sheets.pickBean,
   onBeanMenu: sheets.beanMenu,
 });
 

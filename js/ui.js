@@ -1,5 +1,5 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, scaleTop } from './logic.js';
+import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, beanRow, scaleTop } from './logic.js';
 import { drawChart, drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 
@@ -69,7 +69,8 @@ export function mountUi(root, store, handlers = {}) {
     const running = s.machine.state === 'espresso';
 
     // beans
-    const beans = s.beans.map((b) => {
+    const row = beanRow(s.beans, s.recentBeans, s.beanId);
+    const beans = row.map((b) => {
       const on = b.id === s.beanId;
       const age = on ? roastAge(b.roastDate) : '';
       return `<button type="button" class="bean${on ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc([b.roaster, b.roast].filter(Boolean).join(' · '))}</span>${age ? `<em>${age}</em>` : ''}</button>`;
@@ -77,7 +78,10 @@ export function mountUi(root, store, handlers = {}) {
     const add = s.beans.length
       ? '<button type="button" class="bean add" data-add aria-label="원두 추가">+</button>'
       : '<button type="button" class="bean add empty" data-add>+ 원두 추가</button>';
-    html(el.beans, beans + add);
+    // every other bean is one tap away, in a list
+    const all = s.beans.length > row.length
+      ? `<button type="button" class="bean all" data-all aria-label="원두 전체 보기 (${s.beans.length}개)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg><span>${s.beans.length}</span></button>` : '';
+    html(el.beans, beans + all + add);
 
     // top row
     txt(el.status.querySelector('b'), st.text);
@@ -234,6 +238,7 @@ export function mountUi(root, store, handlers = {}) {
       const b = beanOf(e);
       if (!b) return;
       if (b.hasAttribute('data-add')) handlers.onAddBean?.();
+      else if (b.hasAttribute('data-all')) handlers.onPickBean?.();
       else store.selectBean(b.dataset.id);
     },
     hold: (e) => { const b = beanOf(e); if (b?.dataset.id) handlers.onBeanMenu?.(b.dataset.id); },
