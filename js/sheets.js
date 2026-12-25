@@ -4,6 +4,7 @@ import { drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 import { readSimple } from './simple-profile.js';
 import { twins } from './profile-list.js';
+import { openFlowCal } from './flow-cal-view.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -13,7 +14,7 @@ const MORE = icon('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
 const HIDE = icon('<path d="M10 5.200A9.600 9.600 0 0 1 12 5c5 0 8.500 4.500 9.500 7a13 13 0 0 1-2.600 3.700M6.500 6.700A13.500 13.500 0 0 0 2.500 12c1 2.500 4.500 7 9.500 7a9.600 9.600 0 0 0 5-1.500"/><path d="M4 4l16 16"/>');
 const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile, pad }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile, onAutoCal, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -310,6 +311,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       store.state.charging === null ? '' : item(`태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`, 'data-act="charging"')}${
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
+      item('유량 보정 (지난 추출 그래프로 맞추기 · GFC)', 'data-act="flowcal"')}${
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
       item(`배경 움직임: ${motion.name()} (눌러서 바꾸기)`, 'data-act="motion"')}${
@@ -324,6 +326,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }
       if (act === 'visualizer') return visualizerForm();
+      if (act === 'flowcal') return openFlowCal(open, store, { pad, close, onAuto: onAutoCal });
       if (act === 'tank') {
         return pad.open({
           title: '지금 물탱크가 실제로 몇 %인가요?', hint: '10–100 · 눈으로 본 수위를 넣으면 표시를 거기에 맞춥니다', step: 5, decimal: false,

@@ -22,6 +22,12 @@ const openSettings = () => {
 // Inside the Decaid app `window.decentApp.switchSkin` performs the switch; in a plain browser it does nothing.
 const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.decentApp.switchSkin('streamline.js') : false);
 
+// Decaid's own plugin that calibrates the flow after each shot has its own page.
+const openAutoCal = () => {
+  if (!store.state.flowCal.plugin) return store.say('지금 Decaid에는 자동 보정 플러그인(Auto Flow Calibration)이 없거나 꺼져 있어요. Decaid를 업데이트하거나 대시보드의 Plugins에서 켜 주세요.');
+  location.href = `http://${api.host}:${api.port}/api/v1/plugins/auto-flow-cal.reaplugin/ui?backName=${encodeURIComponent(SKIN_NAME)}`;
+};
+
 // DYE2 is a Decaid plugin with its own pages; it sends the user back to the address it is given.
 const openDye = () => {
   if (!store.state.dyeUi) return store.say('DYE2 플러그인이 없습니다. Decaid 대시보드의 Plugins에서 설치하거나 켜 주세요.');
@@ -105,7 +111,7 @@ const editProfile = (id, copy) => {
   };
   if (!simpleEditor.open(from)) editor.open(from);
 };
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editProfile, pad });
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editProfile, onAutoCal: openAutoCal, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,

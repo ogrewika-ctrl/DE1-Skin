@@ -3,7 +3,7 @@ import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.08)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false }) {
+export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -17,7 +17,7 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
   ctx.clearRect(0, 0, w, h);
 
   const font = Math.max(10, Math.round(w / 85));
-  const left = font * 2.6, right = font * 3.4, top = font * 1.2, bottom = font * 2.2;
+  const left = font * 2.6, right = heat ? font * 3.4 : font * 1.2, top = font * 1.2, bottom = font * 2.2;
   const x = (t) => left + (w - left - right) * (t / axisMax);
   const y = (v) => h - bottom - (h - top - bottom) * (v / TOP);
   const { min: TEMP_MIN, max: TEMP_MAX } = tempScale(series);
@@ -31,6 +31,7 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
   for (let v = 0; v <= TOP; v += 2) {
     ctx.beginPath(); ctx.moveTo(left, y(v)); ctx.lineTo(w - right, y(v)); ctx.stroke();
     ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.fillText(String(v), left - font * .5, y(v));
+    if (!heat) continue;
     ctx.fillStyle = COLORS.temp; ctx.globalAlpha = .75; ctx.textAlign = 'left';
     ctx.fillText(`${TEMP_MIN + v * (TEMP_MAX - TEMP_MIN) / 10}°`, w - right + font * .5, y(v));
     ctx.globalAlpha = 1;

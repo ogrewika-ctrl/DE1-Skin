@@ -4,8 +4,10 @@ import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
   steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, touchRecent, BEANS_SHOWN,
 } from './logic.js';
+import { calValue, calText, shotCurve } from './flow-cal.js';
 
 const NS = 'de1-glass';
+const AUTO_CAL = 'auto-flow-cal.reaplugin'; // Decaid's own plugin that calibrates the flow by itself
 const STEPS = { temp: 0.5, dose: 0.1, yield: 0.5 };
 const TEMP_MIN = 0; // the classic app allows 0–105
 const TEMP_MAX = 105;
@@ -22,6 +24,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0, recentBeans: [],
     visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, charging: null, simulated: null,
+    // machine: the value read last; base: for every profile without its own; auto: the plugin looks after it
+    flowCal: { machine: null, base: null, profiles: {}, since: 0, plugin: false, auto: false },
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
     shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
     notice: null,
@@ -37,6 +41,9 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   let startedAt = 0;
   let combosLoaded = false;
   let recentLoaded = false;
+  let calLoaded = false;
+  let heard = false;       // the machine has said what it is doing
+  let calChain = Promise.resolve();
   let chain = Promise.resolve(true); // workflow requests go out one at a time, in order
   let inflight = 0;
   let selecting = 0;       // a bean/profile/grinder choice is being saved
@@ -76,6 +83,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state.tempDelta = base !== null && now !== null ? round(now - base, 0.1) : 0;
     state.beanId = state.beans.find((b) => b.batchId && b.batchId === workflow.context.beanBatchId)?.id ?? null;
     state.steamOn = isSteamOn(workflow.steamSettings);
+    followFlowCal();
   }
 
   async function refetch() {
@@ -270,6 +278,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const entry = { id: rec?.id ?? current?.id, title: profile.title, profile: rec?.profile ?? profile, isDefault: false };
       if (inPlace) state.profiles[state.profiles.indexOf(current)] = entry; // the id changes with the content
       else state.profiles.push(entry);
+      if (inPlace && !sameName) renameFlowCal(current.title, profile.title);
       let sent = false;
       await choosing(async () => { sent = await sendWorkflow({ profile: entry.profile }); });
       clearShot();
@@ -599,7 +608,114 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       state.shot.running = false;
       state.shot.phases = tracker.phases().map((p) => (p.status === 'now' ? { ...p, status: 'done' } : p));
     }
+    const first = !heard;
+    heard = true;
+    if (m.state === 'idle' && (first || was !== 'idle')) followFlowCal(); // after waking, or a profile chosen during a shot
     emit();
+  }
+
+  // ---- flow calibration ----
+  // Nothing is written to the machine before a value was saved here. From then on the profile in use decides:
+  // its own value, or the general one. Only while the machine rests, never under a running shot.
+  const calWanted = () => state.flowCal.profiles[state.workflow?.profile?.title] ?? state.flowCal.base;
+  const calReady = () => state.ready && heard && state.connected && state.machine.state === 'idle' && !state.flowCal.auto;
+  const readCalStore = async () => {
+    const stored = await readKv('flow-cal');
+    if (!stored.ok) return false;
+    const { base, profiles, since } = asObject(stored.value);
+    state.flowCal.base = calValue(base);
+    state.flowCal.profiles = Object.fromEntries(Object.entries(asObject(profiles)).map(([k, v]) => [k, calValue(v)]).filter(([, v]) => v !== null));
+    state.flowCal.since = since > 0 ? since : 0;
+    calLoaded = true;
+    return true;
+  };
+  async function readMachineCal() {
+    const got = (await api.get('/machine/calibration'))?.flowMultiplier;
+    if (!(got > 0)) throw new Error('no flow calibration');
+    return (state.flowCal.machine = got);
+  }
+  const storeCal = ({ base, profiles, since }) => api.post(`/store/${NS}/flow-cal`, { base, profiles, since });
+
+  // Puts the wanted value on the machine if another one is there. One at a time, always for the profile of that moment.
+  function followFlowCal({ quiet = false } = {}) {
+    if (state.flowCal.base === null || !calReady()) return calChain;
+    calChain = calChain.then(async () => {
+      const want = calWanted();
+      if (want === null || !calReady()) return true;
+      try {
+        if (Math.abs(await readMachineCal() - want) < 0.0015) return true;
+        if (!calReady() || want !== calWanted()) return true; // a shot began or another profile was chosen: that one asks again
+        await api.post('/machine/calibration', { flowMultiplier: want });
+        state.flowCal.since = Date.now();
+        storeCal(state.flowCal).catch(() => {});
+        if (Math.abs(await readMachineCal() - want) >= 0.0015) throw new Error('not taken over');
+        if (!quiet) notify(`유량 보정을 ${calText(want)}로 바꿨어요.`);
+        emit();
+        return true;
+      } catch {
+        notify('유량 보정 값을 머신에 쓰지 못했습니다.');
+        return false;
+      }
+    });
+    return calChain;
+  }
+
+  // What the calibration screen shows, read afresh.
+  async function readFlowCal() {
+    try {
+      const plugin = (await api.get('/plugins'))?.find?.((p) => p?.id === AUTO_CAL && p.loaded);
+      const settings = plugin ? await api.get(`/plugins/${AUTO_CAL}/settings`).catch(() => null) : null;
+      state.flowCal.plugin = Boolean(plugin);
+      // when it cannot be told whether the plugin is at work, it is taken to be: two hands on one value is worse
+      state.flowCal.auto = Boolean(plugin) && (settings?.Enabled ?? plugin.settings?.Enabled?.default ?? true) !== false;
+    } catch { /* as it was */ }
+    if (state.connected) await readMachineCal().catch(() => {});
+    emit();
+  }
+
+  // One value: for the profile with this title, or (title null) for all without their own. value null takes a profile's own away.
+  async function changeFlowCal(title, value) {
+    await readFlowCal();
+    const cal = state.flowCal;
+    if (cal.auto) return { error: '자동 보정 플러그인이 켜져 있어요. 직접 저장하려면 플러그인을 먼저 꺼 주세요.' };
+    if (!state.connected) return { error: '머신이 연결되어 있어야 저장할 수 있어요.' };
+    if (state.machine.state !== 'idle') return { error: '머신이 켜진 채 쉬고 있을 때만 저장할 수 있어요.' };
+    if (!calLoaded && !(await readCalStore())) return { error: '저장해 둔 보정값을 읽지 못했어요. 잠시 뒤 다시 해 주세요.' };
+    const base = cal.base ?? calValue(cal.machine);
+    if (base === null) return { error: '머신의 지금 보정값을 읽지 못했어요. 잠시 뒤 다시 해 주세요.' };
+    const profiles = { ...cal.profiles };
+    if (title !== null) { if (value === null) delete profiles[title]; else profiles[title] = value; }
+    const next = { base: title === null ? value : base, profiles, since: cal.since };
+    try { await storeCal(next); } catch { return { error: '저장하지 못했어요. 잠시 뒤 다시 해 주세요.' }; }
+    Object.assign(cal, next);
+    const done = await followFlowCal({ quiet: true });
+    emit();
+    return done === false ? { error: '값은 저장했지만 머신에 쓰지 못했어요. 머신이 쉴 때 다시 써 볼게요.' } : { ok: true };
+  }
+  async function saveFlowCal(input, title) {
+    const value = calValue(input);
+    return value === null ? { error: '0.35–2.00 사이로 넣어 주세요.' } : changeFlowCal(title, value);
+  }
+  // A profile's own value goes with it to its new name.
+  function renameFlowCal(from, to) {
+    const { [from]: value, ...rest } = state.flowCal.profiles;
+    if (value === undefined || state.profiles.some((p) => p.title === from)) return;
+    state.flowCal.profiles = { ...rest, [to]: value };
+    storeCal(state.flowCal).catch(() => notify('유량 보정 값을 새 이름으로 옮기지 못했습니다.'));
+  }
+  const clearFlowCal = (title) => changeFlowCal(title, null);
+
+  // Shots brewed with this Decaid, newest first. Those of the old app came without their calibration value.
+  async function flowShots() {
+    const items = (await api.get('/shots?limit=30'))?.items ?? [];
+    return items.filter((s) => !String(s.id).startsWith('de1app-')).map((s) => ({ id: s.id, title: s.workflow?.profile?.title ?? '', at: s.timestamp }));
+  }
+  async function flowShot(id) {
+    const curve = shotCurve(await api.get(`/shots/${encodeURIComponent(id)}`));
+    if (curve.used !== null) return { ...curve, assumed: false };
+    // not recorded: today's value, as long as this skin has not changed it since
+    const same = Date.parse(curve.at) > state.flowCal.since;
+    return { ...curve, used: same ? state.flowCal.machine : null, assumed: same };
   }
 
   async function load() {
@@ -644,6 +760,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       recentFromShots(new Map(state.beans.flatMap((b, i) => (batches[i] ?? []).map((batch) => [batch.id, b.id]))));
     }
 
+    readCalStore().then(readFlowCal).then(() => followFlowCal());
     closers.push(api.stream('/machine/snapshot', onSnapshot, (s) => { state.apiUp = s === 'open'; emit(); }));
     closers.push(api.stream('/scale/snapshot', (msg) => {
       if ('status' in msg) state.scale.connected = msg.status === 'connected';
@@ -652,7 +769,9 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     }));
     closers.push(api.stream('/devices', (msg) => {
       if (!Array.isArray(msg.devices)) return;
+      const had = state.connected;
       state.connected = msg.devices.some((d) => d.type === 'machine' && d.state === 'connected');
+      if (state.connected && !had) readFlowCal().then(() => followFlowCal());
       // The machine may connect after the screen loads; ask once it is there.
       if (state.connected && state.ghc === null) api.get('/machine/info').then((i) => { if (typeof i?.GHC === 'boolean') { state.ghc = i.GHC; emit(); } }).catch(() => {});
       emit();
@@ -671,7 +790,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, nextCharging, calibrateTank, resetTank,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, readFlowCal, saveFlowCal, clearFlowCal, flowShots, flowShot, nextCharging, calibrateTank, resetTank,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

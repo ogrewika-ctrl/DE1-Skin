@@ -706,3 +706,142 @@ test('saving something equal to a hidden profile says where it is', async (t) =>
   const result = await store.saveProfile({ ...structuredClone(other.profile), title: 'New name' }, { copy: true });
   assert.match(result.error, /숨김/);
 });
+
+// ---- flow calibration, by profile ----
+const FLOWCAL = 'de1-glass/flow-cal';
+const pause = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+const calSetup = async (t, before) => {
+  const got = await setup(t, { before: (m) => { m.state.flowCal = 0.95; before?.(m); } });
+  await until(() => got.store.state.connected);
+  await pause();
+  return got;
+};
+
+test('the machine\'s flow calibration is left alone until something was saved here', async (t) => {
+  const { store, mock } = await calSetup(t);
+  await store.selectProfile(store.state.profiles[1].id);
+  await pause();
+  assert.deepEqual(mock.state.flowWrites, []);
+});
+test('a value for one profile is used with it, and the value from before with the others', async (t) => {
+  const { store, mock } = await calSetup(t);
+  const [turbo, other] = store.state.profiles;
+  assert.deepEqual(await store.saveFlowCal(0.9, turbo.title), { ok: true });
+  assert.equal(mock.state.flowCal, 0.9, 'in use at once: it is the profile of the moment');
+  assert.equal(mock.state.store[FLOWCAL].base, 0.95, 'the value found on the machine is the one for the rest');
+  await store.selectProfile(other.id);
+  await until(() => mock.state.flowCal === 0.95);
+  await store.selectProfile(turbo.id);
+  await until(() => mock.state.flowCal === 0.9);
+  const again = createStore(createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket }));
+  t.after(() => again.close());
+  mock.state.flowCal = 1;            // for example after the machine was off
+  await again.load();
+  await until(() => mock.state.flowCal === 0.9);
+});
+test('a value for a profile not in use waits until that is chosen; a general one leaves the profile\'s own', async (t) => {
+  const { store, mock } = await calSetup(t);
+  const [turbo, other] = store.state.profiles;
+  await store.saveFlowCal(0.8, other.title);
+  assert.equal(mock.state.flowCal, 0.95);
+  await store.saveFlowCal(1.1, null);
+  assert.equal(mock.state.flowCal, 1.1);
+  await store.selectProfile(other.id);
+  await until(() => mock.state.flowCal === 0.8);
+  assert.deepEqual(await store.clearFlowCal(other.title), { ok: true });
+  assert.equal(mock.state.flowCal, 1.1);
+  assert.equal(store.state.workflow.profile.title === turbo.title, false);
+});
+test('nothing is written to the machine while it brews; it follows when it rests', async (t) => {
+  const { store, mock } = await calSetup(t);
+  const [turbo, other] = store.state.profiles;
+  await store.saveFlowCal(0.8, other.title);
+  mock.control.setMachineState('espresso');
+  await until(() => store.state.machine.state === 'espresso');
+  assert.match((await store.saveFlowCal(0.7, turbo.title)).error, /쉬고/);
+  await store.selectProfile(other.id);
+  await pause();
+  assert.equal(mock.state.flowCal, 0.95);
+  mock.control.setMachineState('idle');
+  await until(() => mock.state.flowCal === 0.8);
+  assert.ok(mock.state.flowWrites.every((w) => w.during === 'idle'));
+});
+test('a refused save changes nothing', async (t) => {
+  const { store, mock } = await calSetup(t);
+  const { title } = store.state.profiles[0];
+  assert.match((await store.saveFlowCal(3, title)).error, /0\.35/);
+  mock.control.failNext(/store\/de1-glass\/flow-cal/);
+  assert.ok((await store.saveFlowCal(0.9, title)).error);
+  await pause();
+  assert.deepEqual(mock.state.flowWrites, []);
+  assert.deepEqual(store.state.flowCal.profiles, {});
+  mock.control.setMachineConnected(false);
+  await until(() => !store.state.connected);
+  assert.match((await store.saveFlowCal(0.9, title)).error, /연결/);
+});
+test('stored values that could not be read are not written over', async (t) => {
+  const { store, mock } = await calSetup(t, (m) => { m.state.store[FLOWCAL] = { base: 0.95, profiles: { Elsewhere: 0.7 } }; m.control.failNext(/flow-cal/); });
+  await store.saveFlowCal(0.9, store.state.profiles[0].title);
+  assert.equal(mock.state.store[FLOWCAL].profiles.Elsewhere, 0.7);
+});
+test('while the automatic plugin looks after the calibration this skin keeps off it', async (t) => {
+  const { store, mock } = await calSetup(t, (m) => {
+    m.state.plugins.push({ id: 'auto-flow-cal.reaplugin', loaded: true }); m.state.autoFlowCal = { Enabled: true };
+    m.state.store[FLOWCAL] = { base: 0.8, profiles: {} };
+  });
+  await pause();
+  assert.match((await store.saveFlowCal(0.9, null)).error, /플러그인/);
+  assert.deepEqual(mock.state.flowWrites, []);
+  mock.state.autoFlowCal = { Enabled: false };
+  await store.readFlowCal();
+  assert.deepEqual(await store.saveFlowCal(0.9, null), { ok: true });
+});
+test('renaming a profile keeps its flow calibration', async (t) => {
+  const { store, mock } = await calSetup(t, (m) => { m.state.profiles[0].isDefault = false; });
+  const { title, id, profile } = store.state.profiles[0];
+  await store.saveFlowCal(0.9, title);
+  assert.deepEqual(await store.saveProfile({ ...structuredClone(profile), title: 'New name' }, { sourceId: id }), { ok: true });
+  assert.deepEqual(store.state.flowCal.profiles, { 'New name': 0.9 });
+  await until(() => mock.state.store[FLOWCAL].profiles['New name'] === 0.9);
+  await pause();
+  assert.equal(mock.state.flowCal, 0.9);
+});
+test('the shots to compare are those brewed here; a missing value is only assumed while it cannot have changed', async (t) => {
+  const at = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const one = (id, h, machine) => ({ id, timestamp: at(h), measurements: [], workflow: { profile: { title: 'Turbo Shot' }, machine } });
+  const { store } = await calSetup(t, (m) => { m.state.shots = [one('new', 1, { flowCalibration: 0.88 }), one('plain', 2), one('de1app-123', 3)]; });
+  assert.deepEqual((await store.flowShots()).map((x) => x.id), ['new', 'plain']);
+  assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('new')), { used: 0.88, assumed: false });
+  assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('plain')), { used: 0.95, assumed: true });
+  await store.saveFlowCal(0.9, null);
+  assert.equal((await store.flowShot('plain')).used, null);
+});
+test('the plugin as Decaid ships it, there but never switched on, does not stand in the way', async (t) => {
+  const { store } = await calSetup(t, (m) => {
+    m.state.plugins.push({ id: 'auto-flow-cal.reaplugin', loaded: true, settings: { Enabled: { type: 'boolean', default: false } } });
+    m.state.autoFlowCal = {}; // Decaid reports only what was ever saved
+  });
+  assert.deepEqual(await store.saveFlowCal(0.9, null), { ok: true });
+});
+test('the skin opened in the middle of a shot does not touch the calibration before the shot is over', async (t) => {
+  const { mock } = await calSetup(t, (m) => { m.state.store[FLOWCAL] = { base: 0.8, profiles: {} }; m.control.setMachineState('espresso'); });
+  await until(() => mock.state.flowCal === 0.8, 60000);
+  assert.ok(mock.state.flowWrites.every((w) => w.during === 'idle'), JSON.stringify(mock.state.flowWrites));
+});
+test('as long as the machine has not said what it is doing, its calibration is not written', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null });
+  mock.state.flowCal = 0.95;
+  mock.state.store[FLOWCAL] = { base: 0.8, profiles: {} };
+  const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
+  let tell = null;
+  const stream = api.stream;
+  api.stream = (path, fn, ...rest) => (path === '/machine/snapshot' ? ((tell = fn), () => {}) : stream(path, fn, ...rest));
+  const store = createStore(api);
+  t.after(async () => { store.close(); await mock.close(); });
+  await store.load();
+  await until(() => store.state.connected);
+  await pause(200);
+  assert.deepEqual(mock.state.flowWrites, []);
+  tell({ timestamp: new Date().toISOString(), state: { state: 'idle', substate: 'idle' } });
+  await until(() => mock.state.flowCal === 0.8);
+});

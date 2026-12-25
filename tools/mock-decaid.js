@@ -39,7 +39,7 @@ function seedState(seed) {
     { id: 'grinder-1', model: 'OZIK BOLD MK2', settingType: 'numeric', settingSmallStep: 0.1, settingBigStep: 1, archived: false },
   ];
   return {
-    profiles, beans, batches, grinders, store: {}, shots: [],
+    profiles, beans, batches, grinders, store: {}, shots: [], flowCal: 1, flowWrites: [],
     workflow: {
       id: 'workflow-1', name: 'Workflow', description: '',
       profile: structuredClone(profiles[0].profile),
@@ -174,6 +174,21 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       state.shotReads = (state.shotReads ?? 0) + 1;
       return [200, { items: state.shots.slice(0, limit), total: state.shots.length, limit, offset: 0 }];
     }
+    if ((m = p.match(/^\/shots\/([^/]+)$/)) && method === 'GET') {
+      const shot = state.shots.find((x) => x.id === decodeURIComponent(m[1]));
+      return shot ? [200, shot] : [404, { error: 'not found' }];
+    }
+    if (p === '/machine/calibration') {
+      if (!state.machine.connected) return [503, { error: 'machine not connected' }];
+      if (method === 'GET') return [200, { flowMultiplier: state.flowCal }];
+      if (method === 'POST') {
+        state.flowCal = Math.min(2, Math.max(0.13, Number(body.flowMultiplier))); // the machine keeps it within its range
+        state.flowWrites.push({ value: state.flowCal, during: state.machine.state });
+        return [202, null];
+      }
+    }
+    if (p === '/plugins/auto-flow-cal.reaplugin/ui' && method === 'GET') return state.autoFlowCal ? [200, { mock: 'auto calibration page' }] : [404, { error: 'not loaded' }];
+    if (p === '/plugins/auto-flow-cal.reaplugin/settings' && method === 'GET') return [200, state.autoFlowCal ?? {}];
     if (p === '/beans' && method === 'GET') return [200, visible(state.beans, url)];
     if (p === '/beans' && method === 'POST') {
       if (!body?.roaster || !body?.name) return [400, { error: 'roaster and name required' }];

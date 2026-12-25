@@ -219,12 +219,6 @@ await scenario('the shot effects can be switched off and that is remembered', {}
   assert.equal(await page.getAttribute('#chart', 'data-live'), 'false');
 });
 
-await scenario('flow calibration is left to the official tools, not offered here', {}, async ({ page }) => {
-  await page.click('#settings');
-  await page.waitForSelector('#sheet [data-act="tank"]');
-  assert.equal(await page.locator('#sheet [data-act="flowcal"]').count(), 0);
-});
-
 await scenario('the water tank reading is calibrated from the settings menu', {}, async ({ page, mock }) => {
   await expectText(page, '#water b', '67%');
   await page.click('#settings');
@@ -1127,6 +1121,100 @@ await scenario('profiles can be sorted out: own, built-in, overlapping; hidden o
   assert.equal((await ids()).length, 7);
   const panel = await page.locator('#sheet .panel').evaluate((n) => { const r = n.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight; });
   assert.ok(panel, 'fits the screen');
+});
+
+const calShots = (mock) => {
+  mock.state.flowCal = 0.95;
+  const start = Date.now() - 3600e3;
+  const make = (id, back, title, used, scale = true) => ({
+    id, timestamp: new Date(start - back).toISOString(), workflow: { profile: { title }, machine: { flowCalibration: used } },
+    measurements: Array.from({ length: 120 }, (_, i) => {
+      const t = i / 4, soak = t < 8;
+      return {
+        machine: { timestamp: new Date(start - back + t * 1000).toISOString(), state: { state: 'espresso', substate: soak ? 'preinfusion' : 'pouring' }, pressure: soak ? 3 : 9, flow: soak ? 4 - t / 4 : 2.4 },
+        scale: scale ? { weight: t, weightFlow: soak ? 0 : 2.05 + Math.sin(t) / 20 } : null,
+      };
+    }),
+  });
+  mock.state.shots = [make('s1', 0, 'Turbo Shot', 0.95), make('s2', 86400e3, "Damian's LM Leva", 0.9), make('s3', 2 * 86400e3, 'Turbo Shot', 0.95, false)];
+};
+await scenario('flow calibration as in GFC: line up the flow with the weight of a past shot, then save', { prepare: calShots }, async ({ page, mock }) => {
+  await until(async () => (await page.locator('#power').count()) === 1, 'ready');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-title', 'Turbo Shot');
+  await expectText(page, '#fc-value', '×0.95');
+  const picture = () => page.locator('#fc-graph').evaluate((c) => c.toDataURL());
+  // the lines themselves are there: count the pixels in each colour, and see where the flow line lies
+  const inks = () => page.locator('#fc-graph').evaluate((c) => {
+    const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    const near = (i, [r, g, b]) => data[i + 3] > 200 && Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 30;
+    const found = {};
+    for (const [name, rgb] of Object.entries({ pressure: [134, 242, 174], flow: [134, 200, 255], weight: [201, 154, 107] })) {
+      let count = 0, sum = 0;
+      for (let y = 0; y < height; y++) for (let x = Math.round(width / 2); x < width; x++) if (near((y * width + x) * 4, rgb)) { count++; sum += y / height; }
+      found[name] = { count, y: sum / count };
+    }
+    return found;
+  });
+  const first = await inks();
+  for (const name of ['pressure', 'flow', 'weight']) assert.ok(first[name].count > 200, `${name} is drawn (${first[name].count})`);
+  const before = await picture();
+  for (let i = 0; i < 14; i++) await page.click('#fc-minus');
+  await expectText(page, '#fc-value', '×0.81');
+  assert.notEqual(await picture(), before, 'the flow line moves');
+  const second = await inks();
+  assert.ok(second.flow.y > first.flow.y, 'a lower value draws the flow lower');
+  assert.ok(Math.abs(second.weight.y - second.flow.y) < Math.abs(first.weight.y - first.flow.y), 'and here closer to the weight');
+  assert.deepEqual(mock.state.flowWrites, [], 'trying values leaves the machine alone');
+  for (const [width, height] of [[1280, 800], [1024, 768], [1366, 1024]]) {
+    await page.setViewportSize({ width, height });
+    const fits = await page.locator('#sheet .panel').evaluate((n) => { const r = n.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1; });
+    assert.ok(fits, `fits at ${width}`);
+    const plus = await page.locator('#fc-plus').boundingBox();
+    assert.ok(plus.width >= 44 && plus.height >= 44, 'large enough to touch');
+    const box = await page.locator('.fc-step').boundingBox();
+    assert.ok(Math.abs(box.x + box.width - plus.x - plus.width) < 4, 'the + stands at the end of its box');
+    assert.ok((await page.locator('#fc-graph').boundingBox()).height > height * .35, 'the graph is the main thing');
+  }
+  await page.screenshot({ path: path.join(out, 'flow-cal.png') });
+  await page.click('#fc-own');
+  await until(() => mock.state.flowCal === 0.81, 'on the machine');
+  await expectText(page, '#fc-now', /이 프로파일 ×0\.81/);
+  await expectText(page, '#fc-now', /기본값 ×0\.95/);
+  // an older shot, of another profile
+  await page.click('#fc-older');
+  await expectText(page, '#fc-title', "Damian's LM Leva");
+  await expectText(page, '#fc-used', /×0\.90/);
+  await page.click('#fc-value');
+  await page.waitForSelector('.pad');
+  await page.keyboard.press('Escape').catch(() => {});
+});
+await scenario('flow calibration: a shot without weight cannot be used, and the plugin is not fought with', { prepare: calShots }, async ({ page, mock }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-title', 'Turbo Shot');
+  await page.click('#fc-older'); await expectText(page, '#fc-title', /LM Leva/);
+  await page.click('#fc-older');
+  await expectText(page, '#fc-note', /무게 기록이 없/);
+  assert.equal(await page.locator('#fc-own').isDisabled(), true);
+  assert.equal(await page.locator('#fc-older').isDisabled(), true);
+  mock.state.plugins.push({ id: 'auto-flow-cal.reaplugin', loaded: true }); mock.state.autoFlowCal = { Enabled: true };
+  await page.click('#sheet [data-act="close"]');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-note', /플러그인/);
+  assert.equal(await page.locator('#fc-all').isDisabled(), true);
+  // its own page is one tap away
+  const asked = page.waitForRequest(/auto-flow-cal\.reaplugin\/ui\?backName=/);
+  await page.click('#fc-auto');
+  await asked;
+});
+await scenario('flow calibration without any shot yet says what to do', {}, async ({ page }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-note', /저울을 연결하고/);
+  assert.equal(await page.locator('#fc-own').isDisabled(), true);
 });
 
 await scenario('beside the use button: change your own profile, or copy it and leave the original alone', { prepare: withOwn, refusesEqual: true }, async ({ page, mock }) => {
