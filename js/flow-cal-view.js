@@ -68,11 +68,23 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
       : shot.assumed ? `${HINT} 그때의 보정값이 기록되지 않아 지금 머신 값으로 내렸다고 보고 계산해요.` : HINT);
     const series = shot ? (usable() ? withCal(shot.series, shot.used, value) : shot.series) : [];
     const match = usable() ? matchOf(series) : null;
-    $('fc-match').textContent = match ? VERDICT[match.state](match) : '';
+    // the place of the number is never left empty: without one it says why
+    $('fc-match').textContent = match ? VERDICT[match.state](match) : busy ? '…'
+      : !shots.length ? (message ? '불러오지 못했어요' : '비교할 추출이 없어요') : !shot ? '불러오지 못했어요' : !shot.weighed ? '무게 기록이 없어요' : '보정값 기록이 없어요';
     $('fc-match').dataset.state = match?.state ?? '';
     $('fc-means').textContent = match ? MEANS[match.state] ?? `밝은 구간 평균: 유량 ${match.flow.toFixed(2)} · 저울 ${match.weight.toFixed(2)}` : '';
     const last = series.at(-1)?.t ?? 0;
     drawChart($('fc-graph'), { series, boundaries: [], axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), heat: false, bands: match?.bands ?? [] });
+  }
+
+  // The latest shot is not always one to compare: brewed without the scale, or stopped early. Start from the latest that is.
+  async function latestUsable() {
+    for (let i = 0; i < Math.min(shots.length, 7); i++) {
+      const curve = await store.flowShot(shots[i].id).catch(() => null);
+      if (!panel.isConnected) return 0;
+      if (curve?.weighed && curve.used !== null && !['short', 'uneven'].includes(matchOf(curve.series).state)) return i;
+    }
+    return 0;
   }
 
   async function show(index) {
@@ -133,8 +145,9 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
   paint();
   let failed = false;
   await Promise.all([store.readFlowCal(), store.flowShots().then((list) => { shots = list; }, () => { failed = true; })]);
+  const start = await latestUsable();
   if (!panel.isConnected) return;
   busy = false;
   message = failed ? '추출 기록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.' : '';
-  if (shots.length) await show(0); else paint();
+  if (shots.length) await show(start); else paint();
 }

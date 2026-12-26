@@ -371,7 +371,6 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .pp-key .k-weight { background: #c99a6b; }
 .fc-read { display: flex; align-items: center; gap: calc(var(--u) * 2); }
 .fc-gauge { flex: none; min-width: calc(var(--u) * 26); min-height: calc(var(--u) * 5); display: flex; flex-direction: column; justify-content: center; }
-.fc-gauge:has(b:empty) { display: none; }
 .fc-gauge b { font-size: calc(var(--u) * 2.2); font-weight: 600; color: var(--warn); font-variant-numeric: tabular-nums; }
 .fc-gauge b[data-state="match"] { color: #86f2ae; }
 .fc-gauge small { font-size: calc(var(--u) * 1.15); color: var(--dim); font-variant-numeric: tabular-nums; }

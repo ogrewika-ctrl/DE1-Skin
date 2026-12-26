@@ -1201,7 +1201,7 @@ await scenario('flow calibration: a shot without weight cannot be used, and the 
   await page.click('#fc-older'); await expectText(page, '#fc-title', /LM Leva/);
   await page.click('#fc-older');
   await expectText(page, '#fc-note', /무게 기록이 없/);
-  assert.equal(await page.locator('#fc-match').textContent(), '');
+  await expectText(page, '#fc-match', '무게 기록이 없어요');
   assert.equal(await page.locator('#fc-own').isDisabled(), true);
   assert.equal(await page.locator('#fc-older').isDisabled(), true);
   mock.state.plugins.push({ id: 'auto-flow-cal.reaplugin', loaded: true }); mock.state.autoFlowCal = { Enabled: true };
@@ -1231,10 +1231,33 @@ await scenario('flow calibration: with the automatic plugin there but off, its b
     await expectText(page, '#fc-note', /Enable flow calibration/);
   }
 });
+await scenario('flow calibration opens on the latest shot that can be compared', { prepare: (mock) => {
+  calShots(mock);
+  const [good, older, unweighed] = mock.state.shots;
+  const now = (shot, minutes) => ({ ...shot, id: `${shot.id}-${minutes}`, timestamp: new Date(Date.now() - minutes * 60e3).toISOString() });
+  mock.state.shots = [now(unweighed, 1), { ...now(good, 2), measurements: good.measurements.slice(0, 48) }, good, older];
+} }, async ({ page }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-match', /유량이 1\d% 높아요/);
+  assert.equal(await page.locator('#fc-newer').isDisabled(), false, 'the newer ones can still be looked at');
+  await page.click('#fc-newer');
+  await expectText(page, '#fc-match', '비교할 구간이 짧아요');
+  await page.click('#fc-newer');
+  await expectText(page, '#fc-match', '무게 기록이 없어요');
+});
+await scenario('flow calibration with nothing but unusable shots shows the latest and the reason', { prepare: (mock) => { calShots(mock); mock.state.shots = [mock.state.shots[2]]; } }, async ({ page }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-title', 'Turbo Shot');
+  await expectText(page, '#fc-match', '무게 기록이 없어요');
+});
 await scenario('flow calibration without any shot yet says what to do', {}, async ({ page }) => {
   await page.click('#settings');
   await page.click('#sheet [data-act="flowcal"]');
   await expectText(page, '#fc-note', /저울을 연결하고/);
+  await expectText(page, '#fc-match', '비교할 추출이 없어요');
+  await page.screenshot({ path: path.join(out, 'flow-cal-none.png') });
   assert.equal(await page.locator('#fc-own').isDisabled(), true);
 });
 
