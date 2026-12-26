@@ -1160,7 +1160,11 @@ await scenario('flow calibration as in GFC: line up the flow with the weight of 
   const first = await inks();
   for (const name of ['pressure', 'flow', 'weight']) assert.ok(first[name].count > 200, `${name} is drawn (${first[name].count})`);
   const before = await picture();
+  await expectText(page, '#fc-match', /유량이 1\d% 높아요/);
   for (let i = 0; i < 14; i++) await page.click('#fc-minus');
+  await expectText(page, '#fc-match', /일치/);
+  await expectText(page, '#fc-match', /차이 [01]%/);
+  await expectText(page, '#fc-means', /유량 2\.\d\d.*저울 2\.\d\d/);
   await expectText(page, '#fc-value', '×0.81');
   assert.notEqual(await picture(), before, 'the flow line moves');
   const second = await inks();
@@ -1197,6 +1201,7 @@ await scenario('flow calibration: a shot without weight cannot be used, and the 
   await page.click('#fc-older'); await expectText(page, '#fc-title', /LM Leva/);
   await page.click('#fc-older');
   await expectText(page, '#fc-note', /무게 기록이 없/);
+  assert.equal(await page.locator('#fc-match').textContent(), '');
   assert.equal(await page.locator('#fc-own').isDisabled(), true);
   assert.equal(await page.locator('#fc-older').isDisabled(), true);
   mock.state.plugins.push({ id: 'auto-flow-cal.reaplugin', loaded: true }); mock.state.autoFlowCal = { Enabled: true };

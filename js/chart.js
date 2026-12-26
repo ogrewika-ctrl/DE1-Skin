@@ -3,7 +3,7 @@ import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.08)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true }) {
+export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true, bands = [] }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -23,6 +23,9 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
   const { min: TEMP_MIN, max: TEMP_MAX } = tempScale(series);
   // a grid line is always the same step of temperature (4 °C, or 20 °C for a cool shot), so a taller left scale just adds lines above 100°
   const yTemp = (v) => y(10 * (Math.min(TEMP_MAX, Math.max(TEMP_MIN, v)) - TEMP_MIN) / (TEMP_MAX - TEMP_MIN));
+
+  ctx.fillStyle = 'rgba(255,255,255,.07)'; // stretches of time to point out
+  for (const [from, to] of bands) ctx.fillRect(x(from), top, x(to) - x(from), h - top - bottom);
 
   ctx.font = `${font}px -apple-system, "SF Pro Text", "Noto Sans KR", sans-serif`;
   ctx.lineWidth = 1;

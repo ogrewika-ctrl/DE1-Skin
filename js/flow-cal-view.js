@@ -1,6 +1,6 @@
 // Flow calibration as in the old app's GFC: past shots, the flow line moved by the value until it lies on the weight line.
 // Trying values changes only the drawing. The machine gets a value when it is saved.
-import { calText, stepCal, withCal, calValue, CAL_MIN, CAL_MAX } from './flow-cal.js';
+import { calText, stepCal, withCal, matchOf, calValue, CAL_MIN, CAL_MAX } from './flow-cal.js';
 import { drawChart } from './chart.js';
 import { axisMax, timeTick, scaleTop } from './logic.js';
 
@@ -17,12 +17,20 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
     <h3 id="fc-title"></h3>
     <div class="fc-graph"><canvas id="fc-graph"></canvas></div>
     <p class="pp-key"><i class="k-pressure"></i>압력 <i class="k-flow"></i>유량 (움직이는 선) <i class="k-weight"></i>저울 무게</p>
-    <p class="fc-note" id="fc-note" role="status"></p>
+    <div class="fc-read"><div class="fc-gauge"><b id="fc-match"></b><small id="fc-means"></small></div><p class="fc-note" id="fc-note" role="status"></p></div>
     <div class="fc-do"><div class="fc-step"><button type="button" id="fc-minus" aria-label="내리기">−</button><button type="button" id="fc-value" aria-label="숫자로 넣기"></button><button type="button" id="fc-plus" aria-label="올리기">+</button></div>
       <div class="fc-facts"><p id="fc-used"></p><p id="fc-now"></p></div>
       <div class="fc-save"><button type="button" class="btn" id="fc-clear">이 프로파일 값 지우기</button><button type="button" class="btn" id="fc-all">기본값으로 저장</button><button type="button" class="btn primary" id="fc-own">이 프로파일에만 저장</button></div></div>`, 'flowcal');
   const $ = (id) => panel.querySelector(`#${id}`);
-  const HINT = '압력선이 평평한 곳에서 파란 선이 갈색 선에 겹치도록 맞추세요.';
+  const HINT = '파란 선이 갈색 선에 겹치도록 맞추세요. 차이가 3% 이내면 값으로도 일치한다고 봐요.';
+  const VERDICT = {
+    match: (m) => `✓ 일치 · 차이 ${m.percent}%`,
+    high: (m) => `유량이 ${m.percent}% 높아요`,
+    low: (m) => `유량이 ${m.percent}% 낮아요`,
+    uneven: () => '두 선의 모양이 달라요',
+    short: () => '비교할 구간이 짧아요',
+  };
+  const MEANS = { uneven: '이 추출로는 값을 믿기 어려워요', short: '압력이 안정된 구간이 5초는 있어야 해요' };
   let shots = [];
   let at = 0;
   let shot = null;
@@ -55,8 +63,12 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
       : shot.used === null ? '이 추출에는 그때의 보정값이 없어서 계산할 수 없어요. 새로 내린 추출을 골라 주세요.'
       : shot.assumed ? `${HINT} 그때의 보정값이 기록되지 않아 지금 머신 값으로 내렸다고 보고 계산해요.` : HINT);
     const series = shot ? (usable() ? withCal(shot.series, shot.used, value) : shot.series) : [];
+    const match = usable() ? matchOf(series) : null;
+    $('fc-match').textContent = match ? VERDICT[match.state](match) : '';
+    $('fc-match').dataset.state = match?.state ?? '';
+    $('fc-means').textContent = match ? MEANS[match.state] ?? `밝은 구간 평균: 유량 ${match.flow.toFixed(2)} · 저울 ${match.weight.toFixed(2)}` : '';
     const last = series.at(-1)?.t ?? 0;
-    drawChart($('fc-graph'), { series, boundaries: [], axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), heat: false });
+    drawChart($('fc-graph'), { series, boundaries: [], axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), heat: false, bands: match?.bands ?? [] });
   }
 
   async function show(index) {
