@@ -705,16 +705,17 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   }
   const clearFlowCal = (title) => changeFlowCal(title, null);
 
-  // Shots brewed with this Decaid, newest first. Those of the old app came without their calibration value.
+  // The latest shots, newest first.
   async function flowShots() {
     const items = (await api.get('/shots?limit=30'))?.items ?? [];
-    return items.filter((s) => !String(s.id).startsWith('de1app-')).map((s) => ({ id: s.id, title: s.workflow?.profile?.title ?? '', at: s.timestamp }));
+    return items.map((s) => ({ id: s.id, title: s.workflow?.profile?.title ?? '', at: s.timestamp }));
   }
   async function flowShot(id) {
     const curve = shotCurve(await api.get(`/shots/${encodeURIComponent(id)}`));
     if (curve.used !== null) return { ...curve, assumed: false };
     // not recorded: today's value, as long as this skin has not changed it since
-    const same = Date.parse(curve.at) > state.flowCal.since;
+    // (a shot brought over from the old app may have had any)
+    const same = !String(id).startsWith('de1app-') && Date.parse(curve.at) > state.flowCal.since;
     return { ...curve, used: same ? state.flowCal.machine : null, assumed: same };
   }
 

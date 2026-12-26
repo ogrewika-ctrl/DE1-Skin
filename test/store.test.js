@@ -806,11 +806,12 @@ test('renaming a profile keeps its flow calibration', async (t) => {
   await pause();
   assert.equal(mock.state.flowCal, 0.9);
 });
-test('the shots to compare are those brewed here; a missing value is only assumed while it cannot have changed', async (t) => {
+test('shots of the old app are listed too, their value stays unknown; a missing value is only assumed while it cannot have changed', async (t) => {
   const at = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const one = (id, h, machine) => ({ id, timestamp: at(h), measurements: [], workflow: { profile: { title: 'Turbo Shot' }, machine } });
   const { store } = await calSetup(t, (m) => { m.state.shots = [one('new', 1, { flowCalibration: 0.88 }), one('plain', 2), one('de1app-123', 3)]; });
-  assert.deepEqual((await store.flowShots()).map((x) => x.id), ['new', 'plain']);
+  assert.deepEqual((await store.flowShots()).map((x) => x.id), ['new', 'plain', 'de1app-123']);
+  assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('de1app-123')), { used: null, assumed: false }, 'the old app may have had another value');
   assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('new')), { used: 0.88, assumed: false });
   assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('plain')), { used: 0.95, assumed: true });
   await store.saveFlowCal(0.9, null);

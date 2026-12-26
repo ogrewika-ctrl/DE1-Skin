@@ -1252,6 +1252,29 @@ await scenario('flow calibration with nothing but unusable shots shows the lates
   await expectText(page, '#fc-title', 'Turbo Shot');
   await expectText(page, '#fc-match', '무게 기록이 없어요');
 });
+await scenario('flow calibration: shots of the old app show how far they were off, but cannot be adjusted', { prepare: (mock) => {
+  calShots(mock);
+  mock.state.shots = mock.state.shots.map((shot) => ({ ...shot, id: `de1app-${shot.id}`, workflow: { profile: shot.workflow.profile } }));
+} }, async ({ page }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-match', /그때 유량이 17% 높았어요/);
+  await expectText(page, '#fc-means', /유량 2\.40.*저울 2\.0\d/);
+  await expectText(page, '#fc-note', /새로 내린 추출/);
+  for (const id of ['fc-minus', 'fc-plus', 'fc-value', 'fc-own', 'fc-all']) assert.equal(await page.locator(`#${id}`).isDisabled(), true, id);
+  await page.screenshot({ path: path.join(out, 'flow-cal-old.png') });
+});
+await scenario('flow calibration prefers a shot that can be adjusted over a newer one that can only be looked at', { prepare: (mock) => {
+  calShots(mock);
+  const [good, older] = mock.state.shots;
+  mock.state.shots = [{ ...good, id: 'de1app-1', workflow: { profile: { title: 'Old one' } } }, older];
+} }, async ({ page }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-title', "Damian's LM Leva");
+  await expectText(page, '#fc-match', /^유량이/);
+  assert.equal(await page.locator('#fc-own').isDisabled(), false);
+});
 await scenario('flow calibration without any shot yet says what to do', {}, async ({ page }) => {
   await page.click('#settings');
   await page.click('#sheet [data-act="flowcal"]');

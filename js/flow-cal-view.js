@@ -5,7 +5,7 @@ import { drawChart } from './chart.js';
 import { axisMax, timeTick, scaleTop } from './logic.js';
 
 const arrow = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const NO_SHOTS = '아직 비교할 추출이 없어요. 저울을 연결하고 한 잔 내린 뒤 다시 열어 주세요. 옛 앱에서 가져온 추출은 그때 보정값이 없어서 쓸 수 없어요.';
+const NO_SHOTS = '아직 비교할 추출이 없어요. 저울을 연결하고 한 잔 내린 뒤 다시 열어 주세요.';
 // Decaid refuses a plugin's writes to the machine until "Allow machine control" is on, whatever the plugin's own setting
 const AUTO_OFF = '자동 보정은 꺼져 있어요. Decaid의 Plugins → Auto Flow Calibration에서 두 가지를 켜세요. ① Allow machine control ② ⋮ → Settings → Enable flow calibration, 그리고 Save.';
 const AUTO_MISSING = '지금 Decaid에는 자동 보정 플러그인(Auto Flow Calibration)이 없거나 멈춰 있어요. Decaid를 업데이트하거나 대시보드의 Plugins에서 불러와 주세요.';
@@ -26,6 +26,12 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
       <div class="fc-save"><button type="button" class="btn" id="fc-clear">이 프로파일 값 지우기</button><button type="button" class="btn" id="fc-all">기본값으로 저장</button><button type="button" class="btn primary" id="fc-own">이 프로파일에만 저장</button></div></div>`, 'flowcal');
   const $ = (id) => panel.querySelector(`#${id}`);
   const HINT = '파란 선이 갈색 선에 겹치도록 맞추세요. 차이가 3% 이내면 값으로도 일치한다고 봐요.';
+  // The difference a shot had is known without its calibration value; what another value would do to it is not.
+  const THEN = {
+    match: (m) => `✓ 그때 일치 · 차이 ${m.percent}%`,
+    high: (m) => `그때 유량이 ${m.percent}% 높았어요`,
+    low: (m) => `그때 유량이 ${m.percent}% 낮았어요`,
+  };
   const VERDICT = {
     match: (m) => `✓ 일치 · 차이 ${m.percent}%`,
     high: (m) => `유량이 ${m.percent}% 높아요`,
@@ -64,27 +70,31 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
       : !shots.length ? NO_SHOTS
       : !shot ? '이 추출을 불러오지 못했어요.'
       : !shot.weighed ? '이 추출에는 무게 기록이 없어서 비교할 수 없어요. 저울을 연결하고 내린 추출을 골라 주세요.'
-      : shot.used === null ? '이 추출에는 그때의 보정값이 없어서 계산할 수 없어요. 새로 내린 추출을 골라 주세요.'
+      : shot.used === null ? '그때의 보정값이 기록되지 않은 추출이라, 그때 얼마나 맞았는지만 보여요. 값을 맞추려면 저울을 연결하고 새로 내린 추출을 써 주세요.'
       : shot.assumed ? `${HINT} 그때의 보정값이 기록되지 않아 지금 머신 값으로 내렸다고 보고 계산해요.` : HINT);
     const series = shot ? (usable() ? withCal(shot.series, shot.used, value) : shot.series) : [];
-    const match = usable() ? matchOf(series) : null;
+    const match = shot?.weighed ? matchOf(series) : null;
     // the place of the number is never left empty: without one it says why
-    $('fc-match').textContent = match ? VERDICT[match.state](match) : busy ? '…'
-      : !shots.length ? (message ? '불러오지 못했어요' : '비교할 추출이 없어요') : !shot ? '불러오지 못했어요' : !shot.weighed ? '무게 기록이 없어요' : '보정값 기록이 없어요';
+    $('fc-match').textContent = match ? ((usable() ? null : THEN[match.state]) ?? VERDICT[match.state])(match) : busy ? '…'
+      : !shots.length ? (message ? '불러오지 못했어요' : '비교할 추출이 없어요') : !shot ? '불러오지 못했어요' : '무게 기록이 없어요';
     $('fc-match').dataset.state = match?.state ?? '';
     $('fc-means').textContent = match ? MEANS[match.state] ?? `밝은 구간 평균: 유량 ${match.flow.toFixed(2)} · 저울 ${match.weight.toFixed(2)}` : '';
     const last = series.at(-1)?.t ?? 0;
     drawChart($('fc-graph'), { series, boundaries: [], axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), heat: false, bands: match?.bands ?? [] });
   }
 
-  // The latest shot is not always one to compare: brewed without the scale, or stopped early. Start from the latest that is.
+  // The latest shot is not always one to compare: brewed without the scale, or stopped early. Start from the latest that is,
+  // or, with none to adjust, from the latest that at least shows a difference.
   async function latestUsable() {
+    let shown = null;
     for (let i = 0; i < Math.min(shots.length, 7); i++) {
       const curve = await store.flowShot(shots[i].id).catch(() => null);
       if (!panel.isConnected) return 0;
-      if (curve?.weighed && curve.used !== null && !['short', 'uneven'].includes(matchOf(curve.series).state)) return i;
+      if (!curve?.weighed || ['short', 'uneven'].includes(matchOf(curve.series).state)) continue;
+      if (curve.used !== null) return i;
+      shown ??= i;
     }
-    return 0;
+    return shown ?? 0;
   }
 
   async function show(index) {
