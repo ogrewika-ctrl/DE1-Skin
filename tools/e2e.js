@@ -1215,6 +1215,22 @@ await scenario('flow calibration: a shot without weight cannot be used, and the 
   await page.click('#fc-auto');
   await asked;
 });
+await scenario('flow calibration: with the automatic plugin there but off, its button says where to turn it on', { prepare: (mock) => {
+  calShots(mock);
+  mock.state.plugins.push({ id: 'auto-flow-cal.reaplugin', loaded: true, settings: { Enabled: { type: 'boolean', default: false } } }); mock.state.autoFlowCal = {};
+} }, async ({ page }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-match', /높아요/);
+  await page.click('#fc-auto');
+  await expectText(page, '#fc-note', /Plugins.*Auto Flow Calibration.*Allow machine control.*Settings.*Enable flow calibration/);
+  assert.equal(await page.locator('#fc-own').isDisabled(), false, 'by hand still works');
+  for (const [width, height] of [[1024, 768], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator('#sheet .panel').evaluate((n) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1), `fits at ${width}`);
+    await expectText(page, '#fc-note', /Enable flow calibration/);
+  }
+});
 await scenario('flow calibration without any shot yet says what to do', {}, async ({ page }) => {
   await page.click('#settings');
   await page.click('#sheet [data-act="flowcal"]');

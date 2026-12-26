@@ -6,6 +6,9 @@ import { axisMax, timeTick, scaleTop } from './logic.js';
 
 const arrow = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const NO_SHOTS = '아직 비교할 추출이 없어요. 저울을 연결하고 한 잔 내린 뒤 다시 열어 주세요. 옛 앱에서 가져온 추출은 그때 보정값이 없어서 쓸 수 없어요.';
+// Decaid refuses a plugin's writes to the machine until "Allow machine control" is on, whatever the plugin's own setting
+const AUTO_OFF = '자동 보정은 꺼져 있어요. Decaid의 Plugins → Auto Flow Calibration에서 두 가지를 켜세요. ① Allow machine control ② ⋮ → Settings → Enable flow calibration, 그리고 Save.';
+const AUTO_MISSING = '지금 Decaid에는 자동 보정 플러그인(Auto Flow Calibration)이 없거나 멈춰 있어요. Decaid를 업데이트하거나 대시보드의 Plugins에서 불러와 주세요.';
 const when = (at) => {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -37,6 +40,7 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
   let value = null;
   let busy = true;
   let message = '불러오는 중이에요.';
+  let hint = '';           // stays until something else is done
 
   // what this profile runs with now
   const current = (title) => cal.profiles[title] ?? cal.base ?? calValue(cal.machine);
@@ -56,7 +60,7 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
     $('fc-used').textContent = shot?.used ? `이 추출 때 ${calText(shot.used)}` : '';
     const base = cal.base ?? calValue(cal.machine);
     $('fc-now').textContent = [own !== undefined ? `이 프로파일 ${calText(own)}` : '', base !== null ? `기본값 ${calText(base)}` : ''].filter(Boolean).join(' · ');
-    $('fc-note').textContent = message || (cal.auto ? '자동 보정 플러그인이 켜져 있어서 여기서는 저장하지 않아요. 직접 맞추려면 "자동 보정"에서 플러그인을 꺼 주세요.'
+    $('fc-note').textContent = message || hint || (cal.auto ? '자동 보정 플러그인이 켜져 있어서 여기서는 저장하지 않아요. 직접 맞추려면 "자동 보정"에서 플러그인을 꺼 주세요.'
       : !shots.length ? NO_SHOTS
       : !shot ? '이 추출을 불러오지 못했어요.'
       : !shot.weighed ? '이 추출에는 무게 기록이 없어서 비교할 수 없어요. 저울을 연결하고 내린 추출을 골라 주세요.'
@@ -76,6 +80,7 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
     shot = null;
     busy = true;
     message = '불러오는 중이에요.';
+    hint = '';
     paint();
     try { shot = await store.flowShot(shots[index].id); } catch { /* said in the note */ }
     if (!panel.isConnected || at !== index) return;
@@ -101,8 +106,13 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
+    hint = '';
     if (b.dataset.act === 'close') return close();
-    if (b.id === 'fc-auto') return onAuto();
+    if (b.id === 'fc-auto') {
+      if (cal.auto) return onAuto(); // its page can only show values while it is off
+      hint = cal.plugin ? AUTO_OFF : AUTO_MISSING;
+      return paint();
+    }
     if (b.id === 'fc-older') return show(at + 1);
     if (b.id === 'fc-newer') return show(at - 1);
     if (b.id === 'fc-minus') return step(-1);

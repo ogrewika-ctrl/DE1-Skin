@@ -24,7 +24,6 @@ const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.
 
 // Decaid's own plugin that calibrates the flow after each shot has its own page.
 const openAutoCal = () => {
-  if (!store.state.flowCal.plugin) return store.say('지금 Decaid에는 자동 보정 플러그인(Auto Flow Calibration)이 없거나 꺼져 있어요. Decaid를 업데이트하거나 대시보드의 Plugins에서 켜 주세요.');
   location.href = `http://${api.host}:${api.port}/api/v1/plugins/auto-flow-cal.reaplugin/ui?backName=${encodeURIComponent(SKIN_NAME)}`;
 };
 
