@@ -46,7 +46,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   let calChain = Promise.resolve();
   let chain = Promise.resolve(true); // workflow requests go out one at a time, in order
   let inflight = 0;
-  let selecting = 0;       // a bean/profile/grinder choice is being saved
+  let calChecked = null;   // the flow calibration last seen or put on the machine
   let pending = null;      // accumulated workflow patch waiting to be sent
   let pendingTimer = null;
   let noticeTimer = null;
@@ -83,11 +83,10 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state.tempDelta = base !== null && now !== null ? round(now - base, 0.1) : 0;
     state.beanId = state.beans.find((b) => b.batchId && b.batchId === workflow.context.beanBatchId)?.id ?? null;
     state.steamOn = isSteamOn(workflow.steamSettings);
-    followFlowCal();
   }
 
   async function refetch() {
-    try { adopt(await api.get('/workflow')); } catch { /* keep what we have */ }
+    try { adopt(await api.get('/workflow')); followFlowCal({ known: true }); } catch { /* keep what we have */ }
     emit();
   }
 
@@ -101,10 +100,12 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function putWorkflow(patch) {
     try {
       const wf = await api.put('/workflow', patch);
-      if (!pending) adopt(wf);
+      // with something newer on its way this answer is already out of date
+      if (!pending && inflight === 1) { adopt(wf); followFlowCal({ known: true }); }
       emit();
       return true;
     } catch {
+      if (inflight > 1) { notify('저장하지 못한 값이 있습니다. 화면의 값을 확인해 주세요.'); return false; } // the answer to the newer one shows what holds
       pending = null;
       clearTimeout(pendingTimer);
       await refetch();
@@ -130,7 +131,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   }
 
   function adjust(field, dir) {
-    if (!state.workflow || selecting) return;
+    if (!state.workflow) return;
     const c = context();
     if (field === 'temp') {
       const base = baseProfile() ?? state.workflow.profile;
@@ -159,7 +160,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
 
   // A value typed by hand. Returns false, changing nothing, when it is not usable.
   function set(field, raw) {
-    if (!state.workflow || selecting) return false;
+    if (!state.workflow) return false;
     const text = String(raw ?? '').trim().replace(',', '.');
     const c = context();
     if (field === 'grind') {
@@ -207,10 +208,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     return { tempDelta: combo.tempDelta ?? 0, context: ctx };
   }
 
-  // While a choice is being saved the steppers are ignored, so a tap cannot send the old values back.
-  async function choosing(fn) {
-    selecting++;
-    try { await fn(); } finally { selecting--; }
+  // A choice shows at once and is saved behind it. Values changed before it are sent first; those changed
+  // after it build on what was chosen. A refused choice is taken back by putWorkflow.
+  function choose(patch) {
+    flushPending();
+    adopt({ ...state.workflow, ...patch, context: { ...state.workflow.context, ...patch.context } });
+    emit();
+    return sendWorkflow(patch);
   }
 
   // The last shot's graph makes way for the profile's own shape once another profile is chosen.
@@ -223,30 +227,24 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function selectProfile(id) {
     const entry = state.profiles.find((p) => p.id === id);
     if (!entry) return;
-    await choosing(async () => {
-      await flushPending();
-      const remembered = recall(state.beanId, entry.profile);
-      const tempDelta = remembered?.tempDelta ?? 0;
-      const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
-      await sendWorkflow({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
-    });
+    const remembered = recall(state.beanId, entry.profile);
+    const tempDelta = remembered?.tempDelta ?? 0;
+    const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
     clearShot();
+    await choose({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
   }
 
   async function selectBean(id) {
     const bean = state.beans.find((b) => b.id === id);
     if (!bean) return;
-    await choosing(async () => {
-      await flushPending();
-      const patch = { context: beanContext(bean) };
-      const base = baseProfile();
-      const remembered = recall(id, base);
-      if (remembered) {
-        Object.assign(patch.context, remembered.context);
-        if (base) patch.profile = shiftProfile(base, remembered.tempDelta);
-      }
-      if (await sendWorkflow(patch)) rememberBean(id);
-    });
+    const patch = { context: beanContext(bean) };
+    const base = baseProfile();
+    const remembered = recall(id, base);
+    if (remembered) {
+      Object.assign(patch.context, remembered.context);
+      if (base) patch.profile = shiftProfile(base, remembered.tempDelta);
+    }
+    if (await choose(patch)) rememberBean(id);
   }
 
   // Saves a profile from the editor and puts it in use. Returns { ok: true } or { error }.
@@ -279,9 +277,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (inPlace) state.profiles[state.profiles.indexOf(current)] = entry; // the id changes with the content
       else state.profiles.push(entry);
       if (inPlace && !sameName) renameFlowCal(current.title, profile.title);
-      let sent = false;
-      await choosing(async () => { sent = await sendWorkflow({ profile: entry.profile }); });
       clearShot();
+      const sent = await choose({ profile: entry.profile });
       return sent ? { ok: true } : { error: '프로파일은 저장했지만 머신에 적용하지 못했습니다. 목록에서 다시 골라 주세요.' };
     } catch (err) {
       return { error: `프로파일을 저장하지 못했습니다.${err?.status === 400 ? ' 값이 똑같은 다른 프로파일이 이미 있을 수 있습니다.' : ''}` };
@@ -318,10 +315,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function selectGrinder(id) {
     const g = state.grinders.find((x) => x.id === id);
     if (!g) return;
-    await choosing(async () => {
-      await flushPending();
-      await sendWorkflow({ context: { grinderId: g.id, grinderModel: g.model } });
-    });
+    await choose({ context: { grinderId: g.id, grinderModel: g.model } });
   }
 
   const status = () => {
@@ -637,18 +631,23 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   const storeCal = ({ base, profiles, since }) => api.post(`/store/${NS}/flow-cal`, { base, profiles, since });
 
   // Puts the wanted value on the machine if another one is there. One at a time, always for the profile of that moment.
-  function followFlowCal({ quiet = false } = {}) {
+  // Asking the machine goes over Bluetooth, next to the profile being sent: with `known` it is asked only when another
+  // value is wanted than the one last seen there. After each shot, wake-up and connection it is asked in any case.
+  function followFlowCal({ quiet = false, known = false } = {}) {
     if (state.flowCal.base === null || !calReady()) return calChain;
+    if (known && calWanted() === calChecked) return calChain;
     calChain = calChain.then(async () => {
       const want = calWanted();
       if (want === null || !calReady()) return true;
       try {
-        if (Math.abs(await readMachineCal() - want) < 0.0015) return true;
+        calChecked = null;
+        if (Math.abs(await readMachineCal() - want) < 0.0015) { calChecked = want; return true; }
         if (!calReady() || want !== calWanted()) return true; // a shot began or another profile was chosen: that one asks again
         await api.post('/machine/calibration', { flowMultiplier: want });
         state.flowCal.since = Date.now();
         storeCal(state.flowCal).catch(() => {});
         if (Math.abs(await readMachineCal() - want) >= 0.0015) throw new Error('not taken over');
+        calChecked = want;
         if (!quiet) notify(`유량 보정을 ${calText(want)}로 바꿨어요.`);
         emit();
         return true;
@@ -705,17 +704,18 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   }
   const clearFlowCal = (title) => changeFlowCal(title, null);
 
-  // The latest shots, newest first.
+  // A shot without its value recorded ran with today's, as long as this skin has not changed that since
+  // (one brought over from the old app may have had any).
+  const sinceLastChange = (id, at) => !String(id).startsWith('de1app-') && Date.parse(at) > state.flowCal.since;
+  // The latest shots, newest first. known: whether the value they ran with can be told.
   async function flowShots() {
     const items = (await api.get('/shots?limit=30'))?.items ?? [];
-    return items.map((s) => ({ id: s.id, title: s.workflow?.profile?.title ?? '', at: s.timestamp }));
+    return items.map((s) => ({ id: s.id, title: s.workflow?.profile?.title ?? '', at: s.timestamp, known: s.workflow?.machine?.flowCalibration > 0 || sinceLastChange(s.id, s.timestamp) }));
   }
   async function flowShot(id) {
     const curve = shotCurve(await api.get(`/shots/${encodeURIComponent(id)}`));
     if (curve.used !== null) return { ...curve, assumed: false };
-    // not recorded: today's value, as long as this skin has not changed it since
-    // (a shot brought over from the old app may have had any)
-    const same = !String(id).startsWith('de1app-') && Date.parse(curve.at) > state.flowCal.since;
+    const same = sinceLastChange(id, curve.at);
     return { ...curve, used: same ? state.flowCal.machine : null, assumed: same };
   }
 

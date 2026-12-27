@@ -50,6 +50,11 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
 
   // what this profile runs with now
   const current = (title) => cal.profiles[title] ?? cal.base ?? calValue(cal.machine);
+  const curves = new Map();
+  const read = (id) => {
+    if (!curves.has(id)) curves.set(id, store.flowShot(id).catch((e) => { curves.delete(id); throw e; }));
+    return curves.get(id);
+  };
   const usable = () => Boolean(shot?.weighed && shot.used !== null && value !== null);
 
   function paint() {
@@ -85,10 +90,13 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
 
   // The latest shot is not always one to compare: brewed without the scale, or stopped early. Start from the latest that is,
   // or, with none to adjust, from the latest that at least shows a difference.
+  // A whole shot is a lot to read, so those that can be adjusted are tried first, and none is read twice.
   async function latestUsable() {
     let shown = null;
-    for (let i = 0; i < Math.min(shots.length, 7); i++) {
-      const curve = await store.flowShot(shots[i].id).catch(() => null);
+    const recent = shots.slice(0, 7).map((s, i) => ({ ...s, i }));
+    for (const { id, i, known } of [...recent.filter((s) => s.known), ...recent.filter((s) => !s.known)]) {
+      if (!known && shown !== null) break;
+      const curve = await read(id).catch(() => null);
       if (!panel.isConnected) return 0;
       if (!curve?.weighed || ['short', 'uneven'].includes(matchOf(curve.series).state)) continue;
       if (curve.used !== null) return i;
@@ -104,7 +112,7 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
     message = '불러오는 중이에요.';
     hint = '';
     paint();
-    try { shot = await store.flowShot(shots[index].id); } catch { /* said in the note */ }
+    try { shot = await read(shots[index].id); } catch { /* said in the note */ }
     if (!panel.isConnected || at !== index) return;
     busy = false;
     message = '';

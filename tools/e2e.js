@@ -1275,6 +1275,24 @@ await scenario('flow calibration prefers a shot that can be adjusted over a newe
   await expectText(page, '#fc-match', /^유량이/);
   assert.equal(await page.locator('#fc-own').isDisabled(), false);
 });
+await scenario('flow calibration reads no more shots than it needs', { prepare: (mock) => {
+  calShots(mock);
+  const good = mock.state.shots[0];
+  const old = (n) => ({ ...good, id: `de1app-${n}`, workflow: { profile: { title: `Old ${n}` } } });
+  mock.state.shots = [old(1), old(2), old(3), old(4), good, old(5)];
+} }, async ({ page }) => {
+  const read = [];
+  page.on('request', (r) => { const m = r.url().match(/\/shots\/([^/?]+)$/); if (m) read.push(m[1]); });
+  await page.click('#settings');
+  await page.click('#sheet [data-act="flowcal"]');
+  await expectText(page, '#fc-match', /^유량이/);
+  assert.deepEqual(read, ['s1'], 'the one that can be adjusted, once');
+  await page.click('#fc-older');
+  await expectText(page, '#fc-title', 'Old 5');
+  await page.click('#fc-newer');
+  await expectText(page, '#fc-match', /^유량이/);
+  assert.deepEqual(read, ['s1', 'de1app-5'], 'a shot looked at before is not read again');
+});
 await scenario('flow calibration without any shot yet says what to do', {}, async ({ page }) => {
   await page.click('#settings');
   await page.click('#sheet [data-act="flowcal"]');

@@ -250,7 +250,45 @@ test('the shot clock ignores pre-shot heating and the tail after pouring', async
   assert.ok(store.state.shot.series[0].t < 0.05, 'clock starts at the first pour sample');
 });
 
-test('a tap during a profile change does not undo the change', async (t) => {
+test('a choice shows at once, before Decaid has answered', async (t) => {
+  const { store, api } = await setup(t);
+  slowPuts(api, 200);
+  const leva = store.state.profiles.find(p => p.title === "Damian's LM Leva");
+  const saving = [store.selectProfile(leva.id)];
+  assert.equal(store.state.workflow.profile.title, leva.title);
+  assert.equal(store.state.profileId, leva.id);
+  saving.push(store.selectBean('bean-2'));
+  assert.equal(store.state.beanId, 'bean-2');
+  await saving[0];
+  assert.equal(store.state.beanId, 'bean-2', 'the answer to the first choice does not take back the second');
+  await saving[1];
+  assert.equal(store.state.workflow.profile.title, leva.title);
+  assert.equal(store.state.beanId, 'bean-2');
+});
+
+test('a choice Decaid refuses is taken back', async (t) => {
+  const { store, mock } = await setup(t);
+  const was = store.state.workflow.profile.title;
+  mock.control.failNext(/\/workflow$/);
+  await store.selectProfile(store.state.profiles.find(p => p.title === "Damian's LM Leva").id);
+  assert.equal(store.state.workflow.profile.title, was);
+  assert.match(store.state.notice, /되돌렸/);
+});
+
+test('a refused change does not take back the choice made after it', async (t) => {
+  const { store, mock, api } = await setup(t);
+  const put = api.put; let n = 0;
+  api.put = async (...a) => { if (a[0] === '/workflow' && ++n === 1) { await new Promise(r => setTimeout(r, 60)); throw new Error('refused'); } return put(...a); };
+  store.adjust('dose', 1);
+  const seen = new Set();
+  const done = store.selectBean('bean-2');
+  store.subscribe((s) => seen.add(s.beanId));
+  await done;
+  assert.deepEqual([...seen], ['bean-2']);
+  assert.equal(mock.state.workflow.context.beanBatchId, store.state.beans.find(b => b.id === 'bean-2').batchId);
+});
+
+test('a tap during a profile change counts, on the new profile', async (t) => {
   const { store, mock, api } = await setup(t);
   slowPuts(api, 150);
   const leva = store.state.profiles.find(p => p.title === "Damian's LM Leva").id;
@@ -260,7 +298,7 @@ test('a tap during a profile change does not undo the change', async (t) => {
   await done;
   await new Promise(r => setTimeout(r, 300));
   assert.equal(mock.state.workflow.profile.title, "Damian's LM Leva");
-  assert.deepEqual(temps(mock.state.workflow.profile), [88, 88, 88, 88]);
+  assert.deepEqual(temps(mock.state.workflow.profile), [88.5, 88.5, 88.5, 88.5]);
   assert.equal(store.state.workflow.profile.title, "Damian's LM Leva");
 });
 
@@ -752,6 +790,23 @@ test('a value for a profile not in use waits until that is chosen; a general one
   assert.equal(mock.state.flowCal, 1.1);
   assert.equal(store.state.workflow.profile.title === turbo.title, false);
 });
+test('the machine is not asked for its calibration again with every changed value', async (t) => {
+  const { store, api, mock } = await calSetup(t);
+  const [turbo, other] = store.state.profiles;
+  await store.saveFlowCal(0.9, turbo.title);
+  let asked = 0; const get = api.get; api.get = (p) => { if (p === '/machine/calibration') asked++; return get(p); };
+  for (const field of ['dose', 'yield', 'grind', 'temp']) { store.adjust(field, 1); await pause(80); }
+  await store.selectBean('bean-2');
+  await pause();
+  assert.equal(asked, 0);
+  await store.selectProfile(other.id);
+  await until(() => mock.state.flowCal === 0.95);
+  mock.state.flowCal = 1.3;          // changed elsewhere: noticed at the next rest
+  mock.control.setMachineState('sleeping');
+  await until(() => store.state.machine.state === 'sleeping');
+  mock.control.setMachineState('idle');
+  await until(() => mock.state.flowCal === 0.95);
+});
 test('nothing is written to the machine while it brews; it follows when it rests', async (t) => {
   const { store, mock } = await calSetup(t);
   const [turbo, other] = store.state.profiles;
@@ -811,6 +866,7 @@ test('shots of the old app are listed too, their value stays unknown; a missing 
   const one = (id, h, machine) => ({ id, timestamp: at(h), measurements: [], workflow: { profile: { title: 'Turbo Shot' }, machine } });
   const { store } = await calSetup(t, (m) => { m.state.shots = [one('new', 1, { flowCalibration: 0.88 }), one('plain', 2), one('de1app-123', 3)]; });
   assert.deepEqual((await store.flowShots()).map((x) => x.id), ['new', 'plain', 'de1app-123']);
+  assert.deepEqual((await store.flowShots()).map((x) => x.known), [true, true, false], 'told without reading the whole shot');
   assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('de1app-123')), { used: null, assumed: false }, 'the old app may have had another value');
   assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('new')), { used: 0.88, assumed: false });
   assert.deepEqual((({ used, assumed }) => ({ used, assumed }))(await store.flowShot('plain')), { used: 0.95, assumed: true });
