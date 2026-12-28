@@ -1155,7 +1155,8 @@ await scenario('a lost machine shows dashes instead of the last readings', {}, a
 await scenario('a tap on a reading takes its line out of the graph, and that is remembered', {}, async ({ page }) => {
   // counts pixels close to a colour
   const inked = (rgb) => page.locator('#chart').evaluate((c, [r, g, b]) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 24) n++; return n; }, rgb);
-  const RED = [255, 79, 79];
+  const { INK } = await import('../js/palette.js');
+  const RED = INK.temp.match(/\w\w/g).map((h) => parseInt(h, 16));
   await until(async () => (await inked(RED)) > 300, 'temperature is drawn in red');
   await page.click('#r-temp');
   await until(async () => (await page.getAttribute('#r-temp', 'aria-pressed')) === 'false', 'switched off');
@@ -1166,7 +1167,6 @@ await scenario('a tap on a reading takes its line out of the graph, and that is 
   assert.equal(await page.getAttribute('#r-temp', 'aria-pressed'), 'false');
   assert.equal(await page.getAttribute('#r-pressure', 'aria-pressed'), 'true');
   const ink = (id) => page.locator(`#${id}`).evaluate((n) => getComputedStyle(n).getPropertyValue('--ink').trim());
-  const { INK } = await import('../js/palette.js');
   assert.deepEqual([await ink('r-pressure'), await ink('r-flow'), await ink('r-temp'), await ink('r-weight')], [INK.pressure, INK.flow, INK.temp, INK.weight], 'the page and the graph use the same colours');
 });
 
