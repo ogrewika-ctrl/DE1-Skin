@@ -1,7 +1,8 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, beanRow, scaleTop } from './logic.js';
-import { drawChart, drawPreview } from './chart.js';
-import { preview } from './profile-edit.js';
+import { profileTemperature, reveal, TOOLS, toolSummary, clockText, waterPercent, roastAge, scaleTop } from './logic.js';
+import { goalKey } from './profile-edit.js';
+import { planTrack, traceAxis, goalTop, goalText, limitText, shotResult } from './trace.js';
+import { drawTrace } from './trace-chart.js';
 
 const HOLD_MS = 600;
 const REPEAT_DELAY_MS = 400;
@@ -9,7 +10,8 @@ const REPEAT_EVERY_MS = 100;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const withUnit = (text, unit) => `${esc(text)}<em>${esc(unit)}</em>`;
-const fixed = (n, d = 1) => (typeof n === 'number' && Number.isFinite(n) ? n.toFixed(d) : '–');
+const fixed = (n, d = 1) => (typeof n === 'number' && Number.isFinite(n) ? n.toFixed(d).replace(/^-(0(\.0+)?)$/, '$1') : '–');
+const signed = (n) => (n >= 0.05 ? `+${fixed(n)}` : fixed(n));
 
 // Tap and long-press on one element. A long-press swallows the click that follows it.
 export function press(el, { tap, hold }) {
@@ -33,32 +35,40 @@ function repeat(el, fn) {
   let delay = null;
   let every = null;
   const stop = () => { clearTimeout(delay); clearInterval(every); delay = every = null; };
+  const act = () => { if (el.disabled) stop(); else fn(); }; // a shot may begin while the finger is still down
   el.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
     stop();
-    fn();
-    delay = setTimeout(() => { every = setInterval(fn, REPEAT_EVERY_MS); }, REPEAT_DELAY_MS);
+    act();
+    delay = setTimeout(() => { every = setInterval(act, REPEAT_EVERY_MS); }, REPEAT_DELAY_MS);
   });
   for (const type of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(type, stop);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
-  el.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); // keyboard
+  el.addEventListener('click', (e) => { if (e.detail === 0) act(); }); // keyboard
 }
 
-export function mountUi(root, store, handlers = {}) {
+// lines: which readings are drawn in the graph, { shown: { pressure, … }, toggle(name) }
+export function mountUi(root, store, lines, handlers = {}) {
   const $ = (id) => root.querySelector(`#${id}`);
   const el = {
-    app: root, beans: $('beans'), status: $('status'), power: $('power'), saver: $('saver'), settings: $('settings'),
-    profile: $('profile'), grinder: $('grinder'), phases: $('phases'), chart: $('chart'),
-    go: $('go'), notice: $('notice'),
+    app: root, status: $('status'), power: $('power'), saver: $('saver'), settings: $('settings'),
+    profile: $('profile'), bean: $('bean'), grinder: $('grinder'), chart: $('chart'), go: $('go'), notice: $('notice'),
   };
   const cache = new Map();
   const html = (node, value) => { if (cache.get(node) !== value) { cache.set(node, value); node.innerHTML = value; } };
   const txt = (node, value) => { if (cache.get(node) !== value) { cache.set(node, value); node.textContent = value; } };
   const attr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
+  const off = (node, value) => { if (node.disabled !== value) node.disabled = value; };
+  const read = (id, label, value, note = '') => {
+    html($(id).querySelector('small'), `${label}${note ? `<i>${note}</i>` : ''}`);
+    html($(id).querySelector('.value'), value);
+  };
 
-  let chartKey = '';
-
+  const lockable = ['profile', 'bean', 'grinder', 'dye', 'settings', 'tool-flush', 'tool-water', 'tool-steam'].map($)
+    .concat([...$('set').querySelectorAll('.step button')]);
   const raf = globalThis.requestAnimationFrame ?? ((fn) => setTimeout(fn, 16));
+  let chartKey = '';
+  let wasRunning = false;
 
   function render() {
     const s = store.state;
@@ -66,25 +76,16 @@ export function mountUi(root, store, handlers = {}) {
     attr(el.app, 'data-ready', 'true');
     const c = s.workflow.context ?? {};
     const st = store.status();
-    const running = s.machine.state === 'espresso';
-
-    // beans
-    const row = beanRow(s.beans, s.recentBeans, s.beanId);
-    const beans = row.map((b) => {
-      const on = b.id === s.beanId;
-      const age = on ? roastAge(b.roastDate) : '';
-      return `<button type="button" class="bean${on ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc([b.roaster, b.roast].filter(Boolean).join(' · '))}</span>${age ? `<em>${age}</em>` : ''}</button>`;
-    }).join('');
-    const add = s.beans.length
-      ? '<button type="button" class="bean add" data-add aria-label="원두 추가">+</button>'
-      : '<button type="button" class="bean add empty" data-add>+ 원두 추가</button>';
-    // every other bean is one tap away, in a list
-    const all = s.beans.length > row.length
-      ? `<button type="button" class="bean all" data-all aria-label="원두 전체 보기 (${s.beans.length}개)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg><span>${s.beans.length}</span></button>` : '';
-    html(el.beans, beans + all + add);
+    const espresso = s.machine.state === 'espresso';
+    const { shot } = s;
+    const phase = shot.running ? 'running' : shot.series.length ? 'done' : 'plan';
+    if (shot.running && !wasRunning) handlers.onShotStart?.();
+    wasRunning = shot.running;
+    attr(el.app, 'data-shot', phase === 'plan' ? 'none' : phase);
+    attr(el.app, 'data-start', s.ghc === false ? 'screen' : 'machine');
 
     // top row
-    txt(el.status.querySelector('b'), st.text);
+    txt(el.status.querySelector('b'), st.text.split(' · ')[0]); // the time has its own place
     attr(el.status, 'data-tone', st.tone);
     const facts = [];
     if (s.connected) facts.push(`그룹 ${fixed(s.machine.groupTemp)}°C`);
@@ -93,48 +94,63 @@ export function mountUi(root, store, handlers = {}) {
     const tank = waterPercent(s.water, s.tankFull);
     $('water').hidden = tank === null;
     if (tank !== null) { txt($('water').querySelector('b'), `${tank}%`); attr($('water'), 'data-low', String(tank <= 15)); attr($('water'), 'aria-label', `물탱크 ${tank}%`); }
-    el.power.disabled = !(s.connected && s.machine.state === 'idle'); // sleep is offered only when nothing is running
+    off(el.power, !(s.connected && s.machine.state === 'idle')); // sleep is offered only when nothing is running
     const asleep = s.connected && st.sleeping;
     if (el.saver.hidden === asleep) { el.saver.hidden = !asleep; if (asleep) tick(); }
 
-    // the row of settings
-    txt(el.profile.querySelector('b'), s.workflow.profile?.title ?? '–');
+    // what is brewed
+    const title = s.workflow.profile?.title ?? '–';
+    txt(el.profile.querySelector('b'), title);
+    attr(el.profile, 'data-long', String([...title].length > 18));
+    const bean = s.beans.find((b) => b.id === s.beanId);
+    txt(el.bean.querySelector('span'), bean ? [bean.roaster, bean.roast].filter(Boolean).join(' · ') : '');
+    txt(el.bean.querySelector('b'), bean?.name ?? (s.beans.length ? '원두 고르기' : '+ 원두 추가'));
+    txt(el.bean.querySelector('em'), bean ? roastAge(bean.roastDate) : '');
+
+    // settings
     txt(el.grinder.querySelector('b'), c.grinderModel || '선택 안 함');
     const temp = profileTemperature(s.workflow.profile);
     html($('temp').querySelector('.value'), temp === null ? '–' : withUnit(fixed(temp), '°C'));
     txt($('grind').querySelector('.value'), c.grinderSetting ? String(c.grinderSetting) : '–');
     html($('dose').querySelector('.value'), withUnit(fixed(c.targetDoseWeight ?? 0), 'g'));
     html($('yield').querySelector('.value'), c.targetYield > 0 ? withUnit(fixed(c.targetYield), 'g') : '끔');
+    for (const node of lockable) off(node, espresso);
 
-    // readouts
-    html($('r-pressure').querySelector('.value'), withUnit(fixed(s.machine.pressure), 'bar'));
-    html($('r-flow').querySelector('.value'), withUnit(fixed(s.machine.flow), 'mL/s'));
-    html($('r-temp').querySelector('.value'), withUnit(fixed(s.machine.mixTemp), '°C'));
-    html($('r-weight').querySelector('.value'), !s.scale.connected ? '저울 연결'
-      : c.targetYield > 0 ? `${fixed(s.scale.weight)}<span class="goal">/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g</span>`
-        : withUnit(fixed(s.scale.weight), 'g'));
+    // readings: live, or as they were when the shot ended
+    const result = phase === 'done' ? shotResult(shot) : null;
+    const live = s.connected ? { p: s.machine.pressure, f: s.machine.flow, temp: s.machine.mixTemp } : {};
+    const now = result ?? live;
+    const ended = result ? '종료 시점' : '';
+    read('r-pressure', '압력', withUnit(fixed(now.p), 'bar'), ended);
+    read('r-flow', '유량', withUnit(fixed(now.f), 'mL/s'), ended);
+    read('r-temp', '온도', withUnit(fixed(now.temp), '°C'), ended);
+    const goal = phase === 'plan' ? c.targetYield : shot.plan?.goal;
+    const weight = result ? result.weight : s.scale.connected ? s.scale.weight : null;
+    const ask = !result && !s.scale.connected;
+    read('r-weight', result ? '최종 무게' : '무게', ask ? '저울 연결'
+      : goal > 0 ? `${fixed(weight)}<span class="goal">/ ${fixed(goal, goal % 1 ? 1 : 0)} g</span>` : withUnit(fixed(weight), 'g'));
+    $('r-weight').querySelector('.value').classList.toggle('ask', ask);
+    for (const node of $('reads').querySelectorAll('[data-line]')) attr(node, 'aria-pressed', String(Boolean(lines.shown[node.dataset.line])));
+    read('r-time', '시간', withUnit(fixed(shot.seconds), '초'));
 
-    // Time and weight are what is watched while the cup fills: they grow, and the settings step back.
-    // The finished shot keeps its large time until another profile is chosen.
-    attr(el.app, 'data-shot', s.shot.running ? 'running' : s.shot.series.length ? 'done' : 'none');
-    $('r-time').hidden = !(s.shot.running || s.shot.series.length);
-    txt($('r-time').querySelector('.value'), fixed(s.shot.seconds));
-    attr($('r-weight'), 'data-scale', s.scale.connected ? 'on' : 'off');
-    $('r-bar').hidden = !(s.shot.running && s.scale.connected && c.targetYield > 0);
-    attr($('r-bar').firstElementChild, 'style', `transform:scaleX(${goalShare(s.scale.weight, c.targetYield).toFixed(3)})`);
-
-    // phases
-    const phases = s.shot.phases.length
-      ? s.shot.phases
-      : (s.workflow.profile?.steps ?? []).map((step, i) => ({ name: step.name || `단계 ${i + 1}`, seconds: 0, status: 'todo' }));
-    attr(el.phases, 'data-many', String(phases.length > 5)); // many steps: the name sits above its time so both stay readable
-    html(el.phases, phases.map((p) =>
-      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
+    // over the graph
+    const step = shot.plan?.steps?.[shot.boundaries.length];
+    const began = shot.series.length > 0;
+    txt($('phase'), phase === 'plan' ? '프로파일 미리보기' : phase === 'done' ? (result.early ? '목표 전에 멈춤' : '추출 결과')
+      : began ? step?.name || `단계 ${shot.boundaries.length + 1}` : '추출 준비');
+    const fact = (label, value) => `<span>${label}<b>${value}</b></span>`;
+    html($('facts'), phase === 'done'
+      ? fact('비율', result.ratio === null ? '–' : `1 : ${result.ratio.toFixed(2)}`) + fact('최고 압력', `${fixed(result.peak)} bar`)
+        + (result.goal === null ? '' : fact('목표 대비', result.off === null ? '–' : `${signed(result.off)} g`))
+      : phase === 'running' && began && step ? fact(goalKey(step) === 'flow' ? '유량 목표' : '압력 목표', esc([goalText(step), limitText(step)].filter(Boolean).join(' · '))) : '');
+    html($('legend'), phase === 'plan' ? '<span>눈금 bar · mL/s</span><span><i></i>목표</span>' : '<span>눈금 bar · mL/s · g/s</span><span><i class="goal"></i>목표</span><span><i></i>실측</span>');
+    $('reset').hidden = phase !== 'done';
 
     // actions
-    txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
-    attr(el.go, 'data-running', String(running));
-    el.go.disabled = !(running || st.canStart);
+    el.go.hidden = s.ghc !== false;
+    txt(el.go, espresso ? '정지' : '추출 시작');
+    attr(el.go, 'data-running', String(espresso));
+    off(el.go, !(espresso || st.canStart));
     // flush, hot water, steam: a tap opens its settings; while it runs the same button stops it
     for (const [kind, tool] of Object.entries(TOOLS)) {
       const btn = $(`tool-${kind}`);
@@ -144,70 +160,58 @@ export function mountUi(root, store, handlers = {}) {
       attr(btn, 'data-running', String(on));
     }
 
-    // where the background drifts, it drifts quicker while water flows
-    const rate = el.app.dataset.fx !== 'off' ? driftRate(s.machine.flow, running) : 1;
-    if (Math.abs(rate - skyRate) > 0.05) {
-      skyRate = rate;
-      for (const light of root.querySelectorAll('.sky i')) for (const a of light.getAnimations?.() ?? []) a.updatePlaybackRate?.(rate);
-    }
-
     // notice
     el.notice.hidden = !s.notice;
     txt(el.notice, s.notice ?? '');
 
     // chart: redraw only when its inputs changed
-    const series = s.shot.series;
-    // Before a shot there is nothing measured, so the chart shows what the profile asks for.
-    const planned = series.length === 0 && !s.shot.running;
-    const size = `${el.chart.clientWidth}x${el.chart.clientHeight}`;
-    const key = planned ? `plan|${JSON.stringify(s.workflow.profile?.steps ?? [])}|${size}` : `${series.length}|${s.shot.boundaries.length}|${size}`;
+    const steps = phase === 'plan' ? JSON.stringify(s.workflow.profile?.steps ?? []) : '';
+    const key = `${phase}|${steps}|${shot.series.length}|${shot.boundaries.length}|${el.chart.clientWidth}x${el.chart.clientHeight}|${JSON.stringify(lines.shown)}`;
     if (key !== chartKey) {
       chartKey = key;
-      attr(el.chart, 'data-mode', planned ? 'preview' : 'shot');
-      if (planned) drawPreview(el.chart, preview(s.workflow.profile ?? {}), -1, '프로파일 미리보기 (목표값)');
-      else {
-        if (series.length !== shownCount) { shownCount = series.length; arrivedAt = now(); }
-        drawShot();
-        if (s.shot.running) glide();
-      }
+      if (shot.series.length !== shownCount) { shownCount = shot.series.length; arrivedAt = clock(); }
+      draw();
+      if (shot.running) glide();
     }
   }
 
   // While a shot runs the newest stretch of the trace is drawn a little further each frame,
-  // from the sample before last to the last one, so the line and the shrinking time axis move without jumps.
+  // from the sample before last to the last one, so the line moves without jumps.
   let shownCount = 0;
-  let skyRate = 1;
   let arrivedAt = 0;
   let gliding = false;
-  const now = () => globalThis.performance?.now?.() ?? Date.now();
-  function drawShot() {
-    const { series, boundaries, running } = store.state.shot;
+  const clock = () => globalThis.performance?.now?.() ?? Date.now();
+  function draw() {
+    const { shot, workflow } = store.state;
+    const { series, boundaries, running } = shot;
     const n = series.length;
+    const phase = running ? 'running' : n ? 'done' : 'plan';
+    const steps = (phase === 'plan' ? workflow.profile?.steps : shot.plan?.steps) ?? [];
     let shown = series;
     if (running && n >= 2) {
       const gap = Math.min(1, series[n - 1].t - series[n - 2].t);
-      shown = reveal(series, series[n - 1].t - gap + Math.min(gap, (now() - arrivedAt) / 1000));
+      shown = reveal(series, series[n - 1].t - gap + Math.min(gap, (clock() - arrivedAt) / 1000));
     }
-    const last = shown.length ? shown[shown.length - 1].t : 0;
-    const axis = axisMax(last, running);
+    const now = shown.length ? shown[shown.length - 1].t : 0;
+    const track = running && !n ? planTrack(steps) : planTrack(steps, { phase, boundaries: boundaries.filter((b) => b <= now), now });
+    // from the whole plan, not from what is left of it: a step that ends early must not make the axis jump
+    const axis = traceAxis(phase === 'done' ? 0 : planTrack(steps).end, now, phase);
+    const top = Math.max(goalTop(track), scaleTop(series));
+    attr(el.chart, 'data-mode', phase);
     attr(el.chart, 'data-axis', axis.toFixed(1));
-    const fx = el.app.dataset.fx !== 'off';
-    attr(el.chart, 'data-live', String(fx && running));
-    const top = scaleTop(series);   // from everything measured, not only what is revealed, so it does not hop mid-frame
     attr(el.chart, 'data-top', String(top));
-    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis, tick: timeTick(last), top, fill: fx, live: fx && running });
+    attr(el.chart, 'data-steps', String(track.segments.length));
+    drawTrace(el.chart, { track, phase, axis, top, series: shown, now, shown: lines.shown });
   }
   function glide() {
     if (gliding) return;
     gliding = true;
-    const step = () => {
-      const s = store.state;
-      // one last frame once the shot has ended, so the line ends stop glowing even if no further sample arrives
-      if (!s.shot.running || s.shot.series.length === 0) { gliding = false; if (s.shot.series.length) drawShot(); return; }
-      drawShot();
-      raf(step);
+    const next = () => {
+      draw(); // once more after the end, so nothing of the running shot is left standing
+      if (!store.state.shot.running) { gliding = false; return; }
+      raf(next);
     };
-    raf(step);
+    raf(next);
   }
 
   let queued = false;
@@ -217,7 +221,8 @@ export function mountUi(root, store, handlers = {}) {
     raf(() => { queued = false; render(); });
   };
   store.subscribe(schedule);
-  globalThis.addEventListener?.('resize', schedule);
+  // the graph gets more or less room as a shot begins and ends, and with the size of the window
+  new ResizeObserver(schedule).observe(el.chart);
 
   // The sleep screen: a clock that moves a little each minute so nothing burns into the display.
   function tick() {
@@ -232,30 +237,31 @@ export function mountUi(root, store, handlers = {}) {
   }
 
   // ---- touches ----
-  const beanOf = (e) => e.target.closest?.('.bean');
-  press(el.beans, {
-    tap: (e) => {
-      const b = beanOf(e);
-      if (!b) return;
-      if (b.hasAttribute('data-add')) handlers.onAddBean?.();
-      else if (b.hasAttribute('data-all')) handlers.onPickBean?.();
-      else store.selectBean(b.dataset.id);
-    },
-    hold: (e) => { const b = beanOf(e); if (b?.dataset.id) handlers.onBeanMenu?.(b.dataset.id); },
+  press(el.profile, { tap: () => handlers.onPickProfile?.() });
+  press(el.bean, {
+    tap: () => (store.state.beans.length ? handlers.onPickBean?.() : handlers.onAddBean?.()),
+    hold: () => { if (store.state.beanId) handlers.onBeanMenu?.(store.state.beanId); },
   });
   press($('dye'), { tap: () => handlers.onDye?.() });
   press(el.power, { tap: () => store.toggleSleep() });
-  press($('r-weight'), { tap: () => { if (!store.state.scale.connected) store.connectScale(); } });
   press(el.saver, { tap: () => store.toggleSleep() });
   setInterval(tick, 1000);
-  press(el.settings, { tap: () => handlers.onSettingsMenu?.(), hold: () => handlers.onSettingsMenu?.() });
-  press(el.profile, { tap: () => handlers.onPickProfile?.() });
+  press(el.settings, { tap: () => handlers.onSettingsMenu?.() });
   press(el.grinder, { tap: () => handlers.onPickGrinder?.() });
   for (const field of ['temp', 'grind', 'dose', 'yield']) {
     press($(field).querySelector('.mid'), { tap: () => handlers.onEditValue?.(field) }); // tap the number to type it
     repeat($(field).querySelector('.minus'), () => store.adjust(field, -1));
     repeat($(field).querySelector('.plus'), () => store.adjust(field, 1));
   }
+  for (const node of $('reads').querySelectorAll('[data-line]')) {
+    press(node, { tap: () => {
+      const { scale, shot } = store.state;
+      if (node.id === 'r-weight' && !scale.connected && (shot.running || !shot.series.length)) return store.connectScale();
+      lines.toggle(node.dataset.line);
+      schedule();
+    } });
+  }
+  press($('reset'), { tap: () => store.clearShot() });
   press(el.go, { tap: () => (store.state.machine.state === 'espresso' ? store.stop() : store.start()) });
   for (const [kind, tool] of Object.entries(TOOLS)) {
     press($(`tool-${kind}`), { tap: () => (store.state.machine.state === tool.state ? store.runTool(kind) : handlers.onTool?.(kind)) });

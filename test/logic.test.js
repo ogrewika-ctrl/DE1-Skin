@@ -220,14 +220,6 @@ test('reveal cuts the trace at a moment between two samples', () => {
   assert.deepEqual(L.reveal([], 3), []);
 });
 
-test('the background drifts quicker with flow', () => {
-  assert.equal(L.driftRate(0, true), 1);
-  assert.equal(L.driftRate(2, true), 2);
-  assert.equal(L.driftRate(20, true), 4);
-  assert.equal(L.driftRate(3, false), 1);
-});
-
-
 test('the left scale ends at 10 for an ordinary shot', () => {
   assert.equal(L.scaleTop([]), 10);
   assert.equal(L.scaleTop([{ p: 9, f: 2.1, wf: 2 }, { p: 10, f: 4, wf: 0 }]), 10);
@@ -254,14 +246,6 @@ test('roastAge counts the days since roasting', () => {
   assert.equal(L.roastAge('2026-12-24', now), '', 'a date still to come says nothing');
   assert.equal(L.roastAge(null, now), '');
   assert.equal(L.roastAge('nonsense', now), '');
-});
-
-test('goalShare is how full the cup is, 0 to 1', () => {
-  assert.equal(L.goalShare(18, 36), 0.5);
-  assert.equal(L.goalShare(40, 36), 1);
-  assert.equal(L.goalShare(-1, 36), 0);
-  assert.equal(L.goalShare(18, 0), 0, 'no goal set');
-  assert.equal(L.goalShare(undefined, 36), 0);
 });
 
 const beanList = (n) => Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}` }));

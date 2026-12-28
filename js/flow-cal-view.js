@@ -85,7 +85,7 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
     $('fc-match').dataset.state = match?.state ?? '';
     $('fc-means').textContent = match ? MEANS[match.state] ?? `밝은 구간 평균: 유량 ${match.flow.toFixed(2)} · 저울 ${match.weight.toFixed(2)}` : '';
     const last = series.at(-1)?.t ?? 0;
-    drawChart($('fc-graph'), { series, boundaries: [], axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), heat: false, bands: match?.bands ?? [] });
+    drawChart($('fc-graph'), { series, axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), bands: match?.bands ?? [] });
   }
 
   // The latest shot is not always one to compare: brewed without the scale, or stopped early. Start from the latest that is,

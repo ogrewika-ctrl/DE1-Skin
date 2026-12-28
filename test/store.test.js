@@ -902,3 +902,59 @@ test('as long as the machine has not said what it is doing, its calibration is n
   tell({ timestamp: new Date().toISOString(), state: { state: 'idle', substate: 'idle' } });
   await until(() => mock.state.flowCal === 0.8);
 });
+
+// ---- the result of a shot ----
+// pulls a shot from the group head and stops it once some coffee is in the cup
+const pull = async (store, mock) => {
+  await until(() => store.state.connected && store.state.scale.connected);
+  mock.control.setMachineState('espresso');
+  await until(() => store.state.shot.series.at(-1)?.w > 5, 8000);
+  mock.control.setMachineState('idle');
+  await until(() => !store.state.shot.running);
+};
+
+test('the result keeps the plan the shot was pulled with, whatever is set for the next one', async (t) => {
+  const { store, mock } = await setup(t, { speed: 20, ghc: true });
+  await pull(store, mock);
+  store.adjust('dose', 1); store.adjust('yield', 1); store.adjust('temp', 1);
+  const { plan } = store.state.shot;
+  assert.deepEqual([plan.dose, plan.goal], [18, 36]);
+  assert.deepEqual(plan.steps.map((s) => s.temperature), [93, 93, 93]);
+});
+
+test('the final weight takes in the last drops, and never the cup being taken away', async (t) => {
+  const { store, mock } = await setup(t, { speed: 20, ghc: true });
+  await pull(store, mock);
+  const ended = store.state.shot.final;
+  assert.ok(ended > 5);
+  const reads = async (w) => { mock.state.scale.weight = w; await until(() => store.state.scale.weight === w); };
+  await reads(ended + 2);
+  assert.equal(store.state.shot.final, ended + 2);
+  await reads(0);
+  assert.equal(store.state.shot.final, ended + 2);
+  await reads(ended + 200);
+  assert.equal(store.state.shot.final, ended + 2, 'something put on the scale is not coffee');
+});
+
+test('without a scale there is no final weight', async (t) => {
+  const { store, mock } = await setup(t, { speed: 20, ghc: true });
+  await until(() => store.state.connected && store.state.scale.connected);
+  mock.control.setMachineState('espresso');
+  await until(() => store.state.shot.series.length > 3, 8000);
+  mock.control.setScaleConnected(false);
+  await until(() => !store.state.scale.connected);
+  await until(() => store.state.shot.series.at(-1).w === null);
+  mock.control.setMachineState('idle');
+  await until(() => !store.state.shot.running);
+  assert.equal(store.state.shot.final, null);
+});
+
+test('another bean clears the result; the same bean again keeps it', async (t) => {
+  const { store, mock } = await setup(t, { speed: 20, ghc: true });
+  await pull(store, mock);
+  await store.selectBean('bean-1');
+  assert.ok(store.state.shot.series.length > 0);
+  await store.selectBean('bean-2');
+  assert.equal(store.state.shot.series.length, 0);
+  assert.equal(store.state.shot.plan, null);
+});

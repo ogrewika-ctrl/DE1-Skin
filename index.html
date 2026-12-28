@@ -4,53 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>DE1 Glass</title>
+<title>DE1 Trace</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/skin.css">
-<link rel="stylesheet" href="css/liquid.css">
+<link rel="stylesheet" href="css/trace.css">
+<link rel="stylesheet" href="css/parts.css">
 </head>
 <body>
-<div id="app" data-ready="false" data-bg="dawn" data-glass="liquid" data-motion="off" data-fx="on">
-  <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="app" data-ready="false" data-shot="none">
   <header class="top">
-    <div id="beans" class="beans" aria-label="원두"></div>
-    <div id="status" class="status"><b>연결하는 중</b><span></span></div>
+    <span class="logo" aria-hidden="true">decent</span>
+    <div id="status" class="status" aria-live="polite"><b>연결하는 중</b><span></span></div>
     <div id="water" class="water" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/></svg><b></b></div>
-    <button id="dye" class="pill glass" type="button">DYE</button>
-    <button id="power" class="icon glass" type="button" aria-label="절전"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.600 6.800a7.600 7.600 0 1 0 10.800 0"/></svg></button>
-    <button id="settings" class="pill glass" type="button">설정</button>
+    <button id="dye" class="plain" type="button">DYE</button>
+    <button id="power" class="plain" type="button" aria-label="절전"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.600 6.800a7.600 7.600 0 1 0 10.800 0"/></svg></button>
+    <button id="settings" class="plain" type="button" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 18h11m4 0h3M9 3v6m9 6v6"/></svg></button>
   </header>
 
-  <main class="body">
-    <section class="setup" aria-label="추출 설정">
-      <button id="profile" class="pick glass" type="button"><span><small>프로파일</small><b>–</b></span><i aria-hidden="true">▾</i></button>
-      <button id="grinder" class="pick glass" type="button"><span><small>그라인더</small><b>–</b></span><i aria-hidden="true">▾</i></button>
-      <div id="set" class="set glass">
-        <div id="grind" class="step"><div class="mid"><small>분쇄도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="분쇄도 내리기">−</button><button class="plus" type="button" aria-label="분쇄도 올리기">+</button></div>
-        <div id="dose" class="step"><div class="mid"><small>원두량</small><b class="value">–</b></div><button class="minus" type="button" aria-label="원두량 줄이기">−</button><button class="plus" type="button" aria-label="원두량 늘리기">+</button></div>
-        <div id="yield" class="step"><div class="mid"><small>추출무게</small><b class="value">–</b></div><button class="minus" type="button" aria-label="추출무게 줄이기">−</button><button class="plus" type="button" aria-label="추출무게 늘리기">+</button></div>
-        <div id="temp" class="step"><div class="mid"><small>온도</small><b class="value">–</b></div><button class="minus" type="button" aria-label="온도 내리기">−</button><button class="plus" type="button" aria-label="온도 올리기">+</button></div>
-      </div>
-    </section>
+  <div class="names">
+    <button id="profile" class="name" type="button" aria-label="프로파일 고르기"><b>–</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button id="bean" class="beanname" type="button" aria-label="원두 고르기"><span></span><b>–</b><em></em><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
 
-    <section class="work">
-      <div id="reads" class="reads">
-        <div id="r-pressure" class="read" style="--dot:var(--c-pressure)"><small>압력</small><b class="value">–</b></div>
-        <div id="r-flow" class="read" style="--dot:var(--c-flow)"><small>유량</small><b class="value">–</b></div>
-        <div id="r-temp" class="read" style="--dot:var(--c-temp)"><small>온도</small><b class="value">–</b></div>
-        <div id="r-time" class="read" style="--dot:#fff" hidden><small>시간</small><b class="value"></b></div>
-        <div id="r-weight" class="read" style="--dot:var(--c-weight)"><small>무게</small><b class="value">–</b><div id="r-bar" class="bar" hidden><i></i></div></div>
-      </div>
-      <div id="phases" class="phases" aria-label="추출 단계"></div>
-      <div class="chart"><canvas id="chart"></canvas></div>
-      <div class="acts">
-        <button id="tool-flush" class="tool glass" type="button" data-tool="flush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/></svg><span><b>물흘리기</b><small></small></span></button>
-        <button id="tool-water" class="tool glass" type="button" data-tool="water"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.500 12h-11z"/><path d="M6 13c2-1.400 4 1.400 6 0s4-1.400 6 0"/><path d="M12 2v3"/></svg><span><b>물공급</b><small></small></span></button>
-        <button id="tool-steam" class="tool glass" type="button" data-tool="steam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4c-2 2.500 2 4 0 6.500M12 4c-2 2.500 2 4 0 6.500M17 4c-2 2.500 2 4 0 6.500"/><path d="M4 15h16M6 19h12"/></svg><span><b>스팀</b><small></small></span></button>
-        <button id="go" class="go" type="button" disabled>추출 시작</button>
-      </div>
-    </section>
-  </main>
+  <section id="set" class="rail" aria-label="추출 설정">
+    <button id="grinder" class="cell" type="button"><small>그라인더</small><b>–</b></button>
+    <div id="grind" class="step"><button class="mid" type="button"><small>분쇄도</small><b class="value">–</b></button><button class="minus" type="button" aria-label="분쇄도 내리기">−</button><button class="plus" type="button" aria-label="분쇄도 올리기">+</button></div>
+    <div id="dose" class="step"><button class="mid" type="button"><small>원두량</small><b class="value">–</b></button><button class="minus" type="button" aria-label="원두량 줄이기">−</button><button class="plus" type="button" aria-label="원두량 늘리기">+</button></div>
+    <div id="yield" class="step"><button class="mid" type="button"><small>추출무게</small><b class="value">–</b></button><button class="minus" type="button" aria-label="추출무게 줄이기">−</button><button class="plus" type="button" aria-label="추출무게 늘리기">+</button></div>
+    <div id="temp" class="step"><button class="mid" type="button"><small>설정 온도</small><b class="value">–</b></button><button class="minus" type="button" aria-label="온도 내리기">−</button><button class="plus" type="button" aria-label="온도 올리기">+</button></div>
+  </section>
+
+  <!-- Each reading also switches its line in the chart on and off. -->
+  <section id="reads" class="reads" aria-label="측정값">
+    <button id="r-pressure" class="read" type="button" data-line="pressure"><small>압력</small><b class="value">–</b></button>
+    <button id="r-flow" class="read" type="button" data-line="flow"><small>유량</small><b class="value">–</b></button>
+    <button id="r-temp" class="read" type="button" data-line="temp"><small>온도</small><b class="value">–</b></button>
+    <button id="r-weight" class="read big" type="button" data-line="weight"><small>무게</small><b class="value">–</b></button>
+    <div id="r-time" class="read big"><small>시간</small><b class="value">–</b></div>
+  </section>
+
+  <section class="trace" aria-label="추출 그래프">
+    <div class="trace-top">
+      <b id="phase"></b><span id="facts" class="facts"></span>
+      <span id="legend" class="legend"></span>
+      <button id="reset" class="plain" type="button" hidden>결과 닫기</button>
+    </div>
+    <div class="chart"><canvas id="chart" role="img" aria-label="시간에 따른 목표와 측정값"></canvas></div>
+  </section>
+
+  <div class="acts">
+    <button id="tool-flush" class="tool" type="button" data-tool="flush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/></svg><span><b>물흘리기</b><small></small></span></button>
+    <button id="tool-water" class="tool" type="button" data-tool="water"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h14v7a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 8h2a3 3 0 0 1 0 6h-2"/></svg><span><b>물공급</b><small></small></span></button>
+    <button id="tool-steam" class="tool" type="button" data-tool="steam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4c-2 2.500 2 4 0 6.500M12 4c-2 2.500 2 4 0 6.500M17 4c-2 2.500 2 4 0 6.500"/><path d="M4 15h16M6 19h12"/></svg><span><b>스팀</b><small></small></span></button>
+    <!-- Only for a machine without a touch panel on the group head; with one, shots begin and end there. -->
+    <button id="go" class="go" type="button" hidden disabled>추출 시작</button>
+  </div>
 
   <div id="notice" class="notice" role="status" hidden></div>
 

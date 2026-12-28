@@ -1,5 +1,5 @@
 // Pickers, menus and registration dialogs shown over the main screen.
-import { ROAST_LEVELS, profileTemperature, TOOLS, roastAge, toolText, isSteamOn, chargingText, waterPercent } from './logic.js';
+import { ROAST_LEVELS, beanRow, profileTemperature, TOOLS, roastAge, toolText, isSteamOn, chargingText, waterPercent } from './logic.js';
 import { drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 import { readSimple } from './simple-profile.js';
@@ -14,7 +14,7 @@ const MORE = icon('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
 const HIDE = icon('<path d="M10 5.200A9.600 9.600 0 0 1 12 5c5 0 8.500 4.500 9.500 7a13 13 0 0 1-2.600 3.700M6.500 6.700A13.500 13.500 0 0 0 2.500 12c1 2.500 4.500 7 9.500 7a9.600 9.600 0 0 0 5-1.500"/><path d="M4 4l16 16"/>');
 const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile, onAutoCal, pad }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, onEditProfile, onAutoCal, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -265,20 +265,27 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  // Every bean, by roaster and name. The dots beside one open its own menu (edit, put away).
+  // The beans used last on top, then every other one by roaster and name. The dots beside one open its own menu (edit, put away).
   function pickBean() {
     const s = store.state;
-    const sorted = [...s.beans].sort((a, b) => a.roaster.localeCompare(b.roaster) || a.name.localeCompare(b.name));
-    const panel = open(`<h2>원두</h2><input id="list-search" type="search" placeholder="원두 이름이나 로스터리로 찾기" autocomplete="off" autocapitalize="off"><div class="list">${
-      sorted.map((b) => `<div class="item-row"><button type="button" class="item two${b.id === s.beanId ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${
-        esc([b.roaster, b.roast, roastAge(b.roastDate)].filter(Boolean).join(' · '))}</span></button><button type="button" class="item more" data-more="${esc(b.id)}" aria-label="${esc(b.name)} 수정 · 보관">${MORE}</button></div>`).join('')
-    }</div>`);
-    panel.querySelector('#list-search').addEventListener('input', (e) => {
+    const byName = (a, b) => a.roaster.localeCompare(b.roaster) || a.name.localeCompare(b.name);
+    const recent = beanRow(s.beans, s.recentBeans, s.beanId);
+    const order = [s.beanId, ...s.recentBeans];
+    const place = (b) => (order.includes(b.id) ? order.indexOf(b.id) : order.length);
+    recent.sort((a, b) => place(a) - place(b) || byName(a, b));
+    const rest = s.beans.filter((b) => !recent.includes(b)).sort(byName);
+    const row = (b) => `<div class="item-row"><button type="button" class="item two${b.id === s.beanId ? ' on' : ''}" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><span>${
+      esc([b.roaster, b.roast, roastAge(b.roastDate)].filter(Boolean).join(' · '))}</span></button><button type="button" class="item more" data-more="${esc(b.id)}" aria-label="${esc(b.name)} 수정 · 보관">${MORE}</button></div>`;
+    const panel = open(`<div class="pp-top"><h2>원두 <small class="count">${s.beans.length}개</small></h2><button type="button" class="btn" data-add>+ 원두 추가</button></div>${
+      rest.length ? '<input id="list-search" type="search" placeholder="원두 이름이나 로스터리로 찾기" autocomplete="off" autocapitalize="off">' : ''
+    }<div class="list">${rest.length ? '<p class="hint part">최근에 쓴 원두</p>' : ''}${recent.map(row).join('')}${rest.length ? '<p class="hint part">나머지</p>' : ''}${rest.map(row).join('')}</div>`);
+    panel.querySelector('#list-search')?.addEventListener('input', (e) => {
       const want = e.target.value.trim().toLowerCase();
+      for (const part of panel.querySelectorAll('.part')) part.hidden = want !== '';
       for (const row of panel.querySelectorAll('.item-row')) row.hidden = !row.textContent.toLowerCase().includes(want);
     });
-    panel.querySelector('.item.on')?.scrollIntoView({ block: 'center' });
     panel.addEventListener('click', (e) => {
+      if (e.target.closest('[data-add]')) return beanForm();
       const more = e.target.closest('[data-more]')?.dataset.more;
       if (more) return beanMenu(more);
       const id = e.target.closest('[data-id]')?.dataset.id;
@@ -307,23 +314,15 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
       store.state.settingsUi ? item('설정 화면 열기', 'data-act="settings"') : ''}${
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
-      item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 DE1 Glass)', 'data-act="streamline"')}${
+      item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 DE1 Trace)', 'data-act="streamline"')}${
       store.state.charging === null ? '' : item(`태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`, 'data-act="charging"')}${
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
       item('유량 보정 (지난 추출 그래프로 맞추기 · GFC)', 'data-act="flowcal"')}${
-      store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
-      item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
-      item(`배경 움직임: ${motion.name()} (눌러서 바꾸기)`, 'data-act="motion"')}${
-      item(`추출 연출: ${fx.name()} (배경 반응 · 그래프 채움 · 끝 반짝임)`, 'data-act="fx"')}${
-      item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div><p class="hint" id="menu-note"></p>`);
+      store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}</div><p class="hint" id="menu-note"></p>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
-      if (act === 'glass') { glass.next(); e.target.closest('.item').textContent = `유리 느낌: ${glass.name()} (눌러서 바꾸기)`; return; }
-      if (act === 'fx') { fx.next(); e.target.closest('.item').textContent = `추출 연출: ${fx.name()} (배경 반응 · 그래프 채움 · 끝 반짝임)`; return; }
-      if (act === 'motion') { motion.next(); e.target.closest('.item').textContent = `배경 움직임: ${motion.name()} (눌러서 바꾸기)`; return; }
-      if (act === 'background') { background.next(); e.target.closest('.item').textContent = `배경: ${background.name()} (눌러서 바꾸기)`; return; }
       if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }
       if (act === 'visualizer') return visualizerForm();
       if (act === 'flowcal') return openFlowCal(open, store, { pad, close, onAuto: onAutoCal });

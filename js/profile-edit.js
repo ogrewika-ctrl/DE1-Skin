@@ -22,8 +22,8 @@ const DEFAULT_EXIT = { pressure: 4, flow: 2 };
 const OFF = '끔';
 
 const isFlow = (step) => step.pump === 'flow';
-const goalKey = (step) => (isFlow(step) ? 'flow' : 'pressure');
-const number = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
+export const goalKey = (step) => (isFlow(step) ? 'flow' : 'pressure');
+export const number = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
 const clamp = (v, spec) => Math.min(spec.max, Math.max(spec.min, round(v, spec.step)));
 const typed = (raw) => {
   const t = String(raw ?? '').trim().replace(',', '.');

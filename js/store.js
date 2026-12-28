@@ -6,7 +6,7 @@ import {
 } from './logic.js';
 import { calValue, calText, shotCurve } from './flow-cal.js';
 
-const NS = 'de1-glass';
+const NS = 'de1-glass'; // shared with the DE1 Glass skin on purpose: remembered values, recent beans, tank and flow calibration are the same in both
 const AUTO_CAL = 'auto-flow-cal.reaplugin'; // Decaid's own plugin that calibrates the flow by itself
 const STEPS = { temp: 0.5, dose: 0.1, yield: 0.5 };
 const TEMP_MIN = 0; // the classic app allows 0–105
@@ -15,7 +15,11 @@ const DOSE_MAX = 100;
 const YIELD_MAX = 2000;
 const GRIND_MAX_LENGTH = 12;
 
-export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs = 2500, stopGuardMs = 700 } = {}) {
+// plan: the profile's steps, the dose and the goal weight the shot was pulled with. final: the weight in the cup.
+const freshShot = () => ({ running: false, seconds: 0, series: [], phases: [], boundaries: [], plan: null, final: null });
+const SETTLE_MAX = 10; // g: more than this after the end is not coffee still dripping
+
+export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs = 2500, stopGuardMs = 700, settleMs = 4000 } = {}) {
   const state = {
     ready: false, connected: false, apiUp: true,
     machine: { state: 'idle', substate: 'idle', pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0, frame: 0 },
@@ -27,7 +31,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     // machine: the value read last; base: for every profile without its own; auto: the plugin looks after it
     flowCal: { machine: null, base: null, profiles: {}, since: 0, plugin: false, auto: false },
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
-    shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
+    shot: freshShot(),
     notice: null,
   };
 
@@ -220,7 +224,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   // The last shot's graph makes way for the profile's own shape once another profile is chosen.
   function clearShot() {
     if (state.machine.state === 'espresso') return;
-    state.shot = { running: false, seconds: 0, series: [], phases: [], boundaries: [] };
+    state.shot = freshShot();
     emit();
   }
 
@@ -237,6 +241,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function selectBean(id) {
     const bean = state.beans.find((b) => b.id === id);
     if (!bean) return;
+    if (id !== state.beanId) clearShot(); // the result on screen was another bean's
     const patch = { context: beanContext(bean) };
     const base = baseProfile();
     const remembered = recall(id, base);
@@ -584,7 +589,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     if (m.state === 'espresso' && was !== 'espresso') {
       shotStart = null;
       tracker = createPhaseTracker((state.workflow?.profile?.steps ?? []).map((s) => s.name ?? ''));
-      state.shot = { running: true, seconds: 0, series: [], phases: [], boundaries: [] };
+      const c = state.workflow?.context ?? {};
+      state.shot = { ...freshShot(), running: true, plan: { steps: state.workflow?.profile?.steps ?? [], dose: c.targetDoseWeight ?? null, goal: c.targetYield ?? null } };
       if (state.workflow) saveCombo();
     }
     // The clock runs only while water is on the puck: not during the heating before, nor the tail after.
@@ -593,19 +599,27 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const t = (at - shotStart) / 1000;
       tracker.update(m.frame, t);
       state.shot.seconds = t;
-      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight, wf: state.scale.connected ? state.scale.weightFlow : null });
+      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.connected ? state.scale.weight : null, wf: state.scale.connected ? state.scale.weightFlow : null });
       state.shot.phases = tracker.phases();
       state.shot.boundaries = tracker.boundaries();
     } else if (m.state !== 'espresso' && was === 'espresso') {
       shotEndedAt = Date.now();
       setTimeout(emit, cooldownMs + 20);
       state.shot.running = false;
+      state.shot.final = state.scale.connected ? state.scale.weight : null;
       state.shot.phases = tracker.phases().map((p) => (p.status === 'now' ? { ...p, status: 'done' } : p));
     }
     const first = !heard;
     heard = true;
     if (m.state === 'idle' && (first || was !== 'idle')) followFlowCal(); // after waking, or a profile chosen during a shot
     emit();
+  }
+
+  // Coffee drips on for a moment after the end. The weight follows it up, but not down: then the cup is being taken away.
+  function settle() {
+    const { shot, scale } = state;
+    if (shot.running || shot.final === null || Date.now() - shotEndedAt > settleMs) return;
+    if (scale.weight > shot.final && scale.weight - shot.final <= SETTLE_MAX) shot.final = scale.weight;
   }
 
   // ---- flow calibration ----
@@ -765,7 +779,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     closers.push(api.stream('/machine/snapshot', onSnapshot, (s) => { state.apiUp = s === 'open'; emit(); }));
     closers.push(api.stream('/scale/snapshot', (msg) => {
       if ('status' in msg) state.scale.connected = msg.status === 'connected';
-      else if ('weight' in msg) { state.scale.connected = true; state.scale.weight = msg.weight; state.scale.weightFlow = msg.weightFlow ?? null; }
+      else if ('weight' in msg) { state.scale.connected = true; state.scale.weight = msg.weight; state.scale.weightFlow = msg.weightFlow ?? null; settle(); }
       emit();
     }));
     closers.push(api.stream('/devices', (msg) => {
@@ -790,7 +804,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder,
+    load, close, clearShot, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder,
     start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, readFlowCal, saveFlowCal, clearFlowCal, flowShots, flowShot, nextCharging, calibrateTank, resetTank,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };

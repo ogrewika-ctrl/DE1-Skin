@@ -263,16 +263,6 @@ export function tempScale(series) {
   return { min: cool ? 0 : 80, max: 100 };
 }
 
-// ---- the shot as an experience ----
-// The lights behind the glass drift faster as water flows (only where the drift is switched on).
-export function driftRate(flow, running) {
-  return running ? 1 + Math.min(6, Math.max(0, flow)) * 0.5 : 1;
-}
-// How full the cup is on its way to the goal weight, 0 to 1.
-export function goalShare(weight, goal) {
-  return weight > 0 && goal > 0 ? Math.min(1, weight / goal) : 0;
-}
-
 // ---- beans ----
 // Days since roasting, from the date alone: the day after roasting is the first.
 export function roastAge(date, now = new Date()) {

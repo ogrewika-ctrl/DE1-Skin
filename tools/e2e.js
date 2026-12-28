@@ -71,7 +71,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['bean', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phase', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -80,9 +80,8 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   await expectText(page, '#yield .value', /^36\.0/);
   await expectText(page, '#profile b', 'Turbo Shot');
   await expectText(page, '#grinder b', 'OZIK BOLD MK2');
-  assert.equal(await page.locator('#beans .bean[data-id]').count(), 3);
-  await expectText(page, '#beans .bean.on b', 'Dark Libre');
-  await expectText(page, '#beans .bean.on span', 'COFFEE LIBRE · Dark');
+  await expectText(page, '#bean b', 'Dark Libre');
+  await expectText(page, '#bean span', 'COFFEE LIBRE · Dark');
   await expectText(page, '#status b', '준비됨');
   assert.equal(await page.locator('#steam').count(), 0, 'the heater switch lives in the steam window only');
   await expectText(page, '#water b', '67%');
@@ -93,7 +92,7 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   assert.equal(await page.getAttribute('#power', 'aria-label'), '절전');
   assert.equal(await page.locator('#viz').count(), 0, 'no Visualizer button on the main screen');
   await expectText(page, '#go', '추출 시작');
-  assert.equal(await page.locator('#phases .ph').count(), 3);
+  assert.equal(await page.getAttribute('#chart', 'data-steps'), '3');
   await noOverflow(page);
   await page.screenshot({ path: path.join(out, 'idle.png') });
 });
@@ -111,114 +110,16 @@ await scenario('adjusts values', {}, async ({ page, mock }) => {
   await until(() => mock.state.workflow.context.grinderSetting === '1.9' && mock.state.workflow.context.targetYield === 36.5, 'values reached the mock');
 });
 
-await scenario('runs a shot', {}, async ({ page, mock }) => {
-  await expectText(page, '#status b', '준비됨');
-  await page.click('#go');
-  await expectText(page, '#go', '정지');
-  await page.waitForSelector('#phases .ph.now');
-  await expectText(page, '#status b', /프리인퓨전|추출 중/);
-  await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 5, 'pressure rises', 6000);
-  await until(async () => parseFloat(await text(page, '#r-weight .value')) > 5, 'weight rises', 6000);
-  await until(async () => parseFloat(await text(page, '#r-weight .value')) > 12, 'cup fills', 6000);
-  await page.screenshot({ path: path.join(out, 'shot.png') });
-  await page.click('#go');
-  await expectText(page, '#go', '추출 시작');
-  assert.equal(mock.state.machine.state, 'idle');
-  assert.equal(await page.locator('#phases .ph.now').count(), 0);
-  // finished steps stay in the row, as wide as the others
-  const widths = await page.locator('#phases .ph').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().width)));
-  assert.ok(Math.max(...widths) - Math.min(...widths) <= 2, `step widths ${widths}`);
-  // the whole shot's time stays on screen
-  const total = parseFloat(await text(page, '#r-time .value'));
-  assert.ok(total > 1 && total < 30, `total time ${total}`); // the mock runs faster than a real machine
-  // the time axis ends at or after the newest sample
-  await until(async () => Number(await page.getAttribute('#chart', 'data-axis')) >= total, 'the axis holds the whole trace');
-});
-
 // The skin's own keypad: no system keyboard appears. `keys` is typed one key at a time ('<' is backspace).
 const pad = async (page, keys, save = true) => {
   await page.waitForSelector('#pad:not([hidden])');
   for (const k of keys) await page.click(`#pad [data-key="${k === '<' ? 'back' : k}"]`);
   if (save) await page.click('#pad-save');
 };
-await scenario('during a shot the background is left alone; there is no cup and no closing card', {}, async ({ page }) => {
-  assert.equal(await page.locator('#cup').count(), 0);
-  assert.equal(await page.locator('#done').count(), 0);
-  await page.click('#go');
-  await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 3, 'pressure rises', 8000);
-  // changing the whole background with the pressure redraws the full screen many times a second, which made the tablet slow
-  assert.equal(await page.locator('.sky').evaluate((n) => getComputedStyle(n).filter), 'none');
-  assert.equal(await page.locator('#app').evaluate((n) => n.style.getPropertyValue('--glow')), '');
-  assert.equal(await page.getAttribute('#chart', 'data-live'), 'true');
-  await page.click('#go');
-  await until(async () => (await page.getAttribute('#chart', 'data-live')) === 'false', 'the line ends stop glowing');
-});
-
-await scenario('time and weight come forward during a shot, and what is not needed then steps back', {}, async ({ page }) => {
-  const size = (sel) => page.locator(sel).evaluate((n) => parseFloat(getComputedStyle(n).fontSize));
-  // as seen: a faded parent fades what is in it
-  const seen = (sel) => page.locator(sel).evaluate((n) => { let o = 1; for (let e = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; });
-  await expectText(page, '#status b', '준비됨');
-  assert.equal(await page.locator('#r-time').isVisible(), false, 'no time before a shot');
-  assert.equal(await page.locator('#r-bar').isVisible(), false);
-  assert.equal(await seen('#set'), 1);
-  await page.click('#go');
-  await page.waitForSelector('#r-time', { state: 'visible' });
-  for (const sel of ['#r-time .value', '#r-weight .value']) assert.ok(await size(sel) > 2 * await size('#r-pressure .value'), `${sel} is the largest`);
-  for (const sel of ['#set', '#profile', '#grinder', '#beans', '#tool-steam']) await until(async () => (await seen(sel)) < 0.5, `${sel} steps back`);
-  assert.equal(await seen('#go'), 1, 'stop stays bright');
-  const fill = () => page.locator('#r-bar i').evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).a);
-  await until(async () => (await fill()) > 0.3, 'the bar fills towards the goal weight', 8000);
-  await noOverflow(page);
-  await page.screenshot({ path: path.join(out, 'shot-large.png') });
-  await page.click('#go');
-  await expectText(page, '#go', '추출 시작');
-  await until(async () => (await seen('#set')) === 1, 'the settings come back');
-  assert.ok(await size('#r-time .value') > 2 * await size('#r-pressure .value'), 'the time of the finished shot stays large');
-  assert.equal(await page.locator('#r-bar').isVisible(), false);
-});
-
-await scenario('profile, grinder and the four settings share one row, with room for a finger on a small tablet too', {}, async ({ page }) => {
-  for (const [width, height] of [[1366, 1024], [1280, 800], [1024, 768]]) {
-    await page.setViewportSize({ width, height });
-    const box = (sel) => page.locator(sel).boundingBox();
-    const parts = [];
-    for (const sel of ['#profile', '#grinder', '#grind', '#dose', '#yield', '#temp']) parts.push(await box(sel));
-    for (let i = 1; i < parts.length; i++) {
-      assert.ok(parts[i].x >= parts[i - 1].x + parts[i - 1].width - 1, `part ${i} sits to the right of the one before at ${width}`);
-      assert.ok(parts[i].y < parts[0].y + parts[0].height, `part ${i} is on the same row at ${width}`);
-    }
-    for (const sel of ['#grind .minus', '#temp .plus']) { const b = await box(sel); assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${b.width}x${b.height} at ${width}`); }
-    // nothing in the row is cut off
-    for (const id of ['grind', 'dose', 'yield', 'temp']) assert.ok(await page.locator(`#${id} .mid`).evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `#${id} fits at ${width}`);
-    const chart = await box('.chart');
-    assert.ok(chart.width > width * 0.95, `the graph uses the full width at ${width}`);
-    await noOverflow(page);
-  }
-});
-
 const roastedDaysAgo = (days) => (mock) => {
   const d = new Date(Date.now() - days * 86400000);
   mock.state.batches[0].roastDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00Z`;
 };
-await scenario('the chosen bean says how many days ago it was roasted', { prepare: roastedDaysAgo(9) }, async ({ page }) => {
-  await expectText(page, '#beans .bean.on', /9일째/);
-  assert.equal(await page.locator('#beans .bean:not(.on)').filter({ hasText: '일째' }).count(), 0);
-});
-
-await scenario('the shot effects can be switched off and that is remembered', {}, async ({ page }) => {
-  await page.click('#settings');
-  await expectText(page, '#sheet [data-act="fx"]', /추출 연출: 켜짐/);
-  await page.click('#sheet [data-act="fx"]');
-  await expectText(page, '#sheet [data-act="fx"]', /추출 연출: 꺼짐/);
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.getAttribute('#app', 'data-fx'), 'off');
-  await page.click('#go');
-  await page.waitForSelector('#phases .ph.now');
-  assert.equal(await page.getAttribute('#chart', 'data-live'), 'false');
-});
-
 await scenario('the water tank reading is calibrated from the settings menu', {}, async ({ page, mock }) => {
   await expectText(page, '#water b', '67%');
   await page.click('#settings');
@@ -295,90 +196,18 @@ await scenario('without group-head buttons the window can start and the button s
 
 await scenario('the chart shows the profile until a shot is pulled, and the goal weight is easy to read', {}, async ({ page }) => {
   await expectText(page, '#status b', '준비됨');
-  assert.equal(await page.getAttribute('#chart', 'data-mode'), 'preview');
+  assert.equal(await page.getAttribute('#chart', 'data-mode'), 'plan');
   await expectText(page, '#r-weight .goal', '/ 36 g');
   const sizes = await page.evaluate(() => [getComputedStyle(document.querySelector('#r-weight .goal')).fontSize, getComputedStyle(document.querySelector('#r-weight .value')).fontSize].map(parseFloat));
-  assert.ok(sizes[0] >= sizes[1] * 0.7, `goal ${sizes[0]}px should be close to the weight ${sizes[1]}px`);
+  assert.ok(sizes[0] >= 20, `goal ${sizes[0]}px beside the weight ${sizes[1]}px`);
   await page.screenshot({ path: path.join(out, 'idle.png') });
   await page.click('#go');
   await expectText(page, '#go', '정지');
-  await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
-});
-
-await scenario('the glass look can be changed and is remembered', {}, async ({ page }) => {
-  assert.equal(await page.getAttribute('#app', 'data-glass'), 'liquid');
-  await page.click('#settings');
-  await expectText(page, '#sheet [data-act="glass"]', /리퀴드 글라스/);
-  await page.click('#sheet [data-act="glass"]');
-  assert.equal(await page.getAttribute('#app', 'data-glass'), 'soft');
-  await expectText(page, '#sheet [data-act="glass"]', /기본/);
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.getAttribute('#app', 'data-glass'), 'soft');
-});
-
-await scenario('liquid glass lights every panel from the top left, and leaves the chart nearly plain', {}, async ({ page }) => {
-  const rim = (sel) => page.locator(sel).first().evaluate((n) => getComputedStyle(n, '::before').backgroundImage);
-  // one directional rim shared by cards, buttons and the chart: brightest towards the top left
-  for (const sel of ['.set', '.pick', '.bean', '.tool', '#go']) assert.match(await rim(sel), /^linear-gradient\(1[2-5]\ddeg/, sel);
-  // nothing lies over the chart: it is redrawn many times a second, and a cut-out rim on top of it would be redone each time.
-  // Its edge is a plain border instead, a little brighter towards the light.
-  assert.equal(await page.locator('.chart').evaluate((n) => getComputedStyle(n, '::before').content), 'none');
-  const edge = await page.locator('.chart').evaluate((n) => { const c = getComputedStyle(n); const a = (v) => parseFloat(v.split(',')[3] ?? '1'); return [a(c.borderTopColor), a(c.borderBottomColor)]; });
-  assert.ok(edge[0] > edge[1], `top edge ${edge[0]} brighter than bottom ${edge[1]}`);
-  const alpha = (sel, name) => page.locator(sel).first().evaluate((n, v) => parseFloat(getComputedStyle(n).getPropertyValue(v)), name);
-  // buttons catch a little more light than read-only cards, the chart far less
-  assert.ok(await alpha('.tool', '--lg-rim-hi') > await alpha('.set', '--lg-rim-hi'));
-  assert.ok(await alpha('.chart', '--lg-sheen') < await alpha('.set', '--lg-sheen') * 0.5);
-  // nothing glows or bends on the numbers
-  assert.equal(await page.locator('.read b').first().evaluate((n) => getComputedStyle(n).textShadow), 'none');
-  // the older looks keep their plain edge
-  await page.click('#settings');
-  await page.click('#sheet [data-act="glass"]');
-  assert.equal(await page.locator('.set').first().evaluate((n) => getComputedStyle(n, '::before').content), 'none');
-});
-
-await scenario('the moving lights cost nothing extra: no panel is blurred over them and nothing is restyled while idle', {}, async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem('de1-glass-motion', 'on'));
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  // blurring what is behind a panel is redone every frame the background moves; the lights are soft already, so it is left out
-  for (const sel of ['.read', '.set', '.pick', '.bean', '.ph', '.tool', '.pill', '.chart']) {
-    assert.equal(await page.locator(sel).first().evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none', sel);
-  }
-  // an idle screen leaves the page's styles alone
-  const writes = await page.locator('#app').evaluate((n) => new Promise((done) => {
-    let count = 0;
-    const seen = new MutationObserver((list) => { count += list.length; });
-    seen.observe(n, { attributes: true });
-    setTimeout(() => { seen.disconnect(); done(count); }, 1500);
-  }));
-  assert.equal(writes, 0);
-  // each light is painted as a small picture and stretched by the graphics chip: a full-size one is several screens
-  // large, too big to keep ready, so it would be painted again as it moves
-  const light = await page.locator('.sky i').first().evaluate((n) => {
-    const own = n.offsetWidth * n.offsetHeight, c = getComputedStyle(n, '::before');
-    return { share: own / (innerWidth * innerHeight), stretch: new DOMMatrix(c.transform).a, covers: n.offsetWidth * new DOMMatrix(c.transform).a / innerWidth };
-  });
-  assert.ok(light.share < 0.05, `a light paints ${light.share} of a screen`);
-  assert.ok(light.stretch >= 6, `stretched ${light.stretch} times`);
-  assert.ok(light.covers > 1, 'and still spreads wider than the screen');
-  // the drift is written in plain numbers: with variables inside the keyframes a tablet may animate it step by step
-  // on the same thread that answers touches, instead of handing it to the graphics chip
-  const frames = await page.evaluate(() => [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((r) => r instanceof CSSKeyframesRule).map((r) => r.cssText));
-  assert.ok(frames.length >= 6, 'a set of keyframes for each level');
-  for (const text of frames) assert.ok(!text.includes('var('), text.slice(0, 60));
-  // a dialog is blurred glass over everything, so the lights hold still while one is open
-  const state = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationPlayState);
-  assert.equal(await state(), 'running');
-  await page.click('#settings');
-  assert.equal(await state(), 'paused');
-  // a dialog with a long list scrolls; blurred glass behind a scrolling list flickers on a tablet, so it is plain
-  assert.equal(await page.locator('#sheet .panel').evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none');
+  await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'running', 'chart switched to the shot');
 });
 
 await scenario('pressing a button shows at once', {}, async ({ page }) => {
-  for (const sel of ['#settings', '.pick', '.tool', '.step .plus', '#go']) {
+  for (const sel of ['#settings', '#grinder', '.tool', '.step .plus', '#go']) {
     const box = await page.locator(sel).first().boundingBox();
     const look = () => page.locator(sel).first().evaluate((n) => { const c = getComputedStyle(n); return `${c.backgroundColor}|${c.transform}|${c.filter}`; });
     const before = await look();
@@ -393,28 +222,10 @@ await scenario('pressing a button shows at once', {}, async ({ page }) => {
 
 await scenario('a shot above 10 bar is drawn whole: the scale grows to fit it', { peak: 11.5 }, async ({ page }) => {
   await page.click('#go');
-  await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
+  await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'running', 'chart switched to the shot');
   assert.equal(await page.getAttribute('#chart', 'data-top'), '10');
   await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 10.5, 'pressure passes 10 bar', 8000);
   await until(async () => (await page.getAttribute('#chart', 'data-top')) === '12', 'the scale has grown');
-});
-
-await scenario('with group-head buttons the screen points to them', { ghc: true }, async ({ page, mock }) => {
-  await expectText(page, '#status b', '준비됨');
-  await expectText(page, '#go', '그룹헤드 버튼으로 시작');
-  assert.equal(await page.isDisabled('#go'), true);
-  await page.click('#tool-flush');
-  await expectText(page, '#sheet h2', '물흘리기 설정');
-  await expectText(page, '#tool-ghc', /그룹헤드/);
-  assert.equal(await page.locator('#tool-run').count(), 0, 'no start button: it starts from the group head');
-  assert.equal(mock.state.machine.state, 'idle');
-  await page.click('#sheet [data-act="cancel"]');
-  mock.control.setMachineState('espresso');
-  await expectText(page, '#go', '정지');
-  await page.waitForTimeout(900);
-  await page.click('#go');
-  await expectText(page, '#go', '그룹헤드 버튼으로 시작');
-  assert.equal(mock.state.machine.state, 'idle');
 });
 
 await scenario('the power button puts the machine to sleep and shows a clock; a tap wakes it', {}, async ({ page, mock }) => {
@@ -499,7 +310,7 @@ await scenario('reverts and explains when saving fails', { allowFailure: true },
 });
 
 await scenario('works with nothing registered', { seed: 'empty' }, async ({ page, mock }) => {
-  await expectText(page, '#beans', /원두 추가/);
+  await expectText(page, '#bean b', /원두 추가/);
   await expectText(page, '#grinder b', '선택 안 함');
   await expectText(page, '#grind .value', '–');
   await expectText(page, '#status b', '준비됨');
@@ -509,8 +320,9 @@ await scenario('works with nothing registered', { seed: 'empty' }, async ({ page
 });
 
 
+const openBeanForm = async (page) => { await page.click('#bean'); await page.click('#sheet [data-add]'); };
 await scenario('registers a bean through the dialog', {}, async ({ page, mock }) => {
-  await page.click('#beans [data-add]');
+  await openBeanForm(page);
   await page.fill('#bean-roaster', '리브레');
   await page.fill('#bean-name', '에티오피아 구지');
   await page.selectOption('#bean-roast', 'Light');
@@ -520,102 +332,33 @@ await scenario('registers a bean through the dialog', {}, async ({ page, mock })
   await noOverflow(page);
   await page.screenshot({ path: path.join(out, 'bean-form.png') });
   await page.click('#bean-save');
-  await expectText(page, '#beans .bean.on b', '에티오피아 구지');
+  await expectText(page, '#bean b', '에티오피아 구지');
   assert.equal(mock.state.beans.at(-1).country, '에티오피아');
   assert.equal(mock.state.batches.at(-1).roastDate, '2026-11-20T00:00:00Z');
-  await hold(page, '#beans .bean.on');
+  await hold(page, '#bean');
   await page.click('#sheet [data-act="edit"]');
   assert.equal(await page.inputValue('#bean-date'), '2026-11-20');
   assert.equal(await page.inputValue('#bean-processing'), 'washed');
   await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#beans .bean.on span', '리브레 · Light');
+  await expectText(page, '#bean span', '리브레 · Light');
   assert.equal(mock.state.workflow.context.coffeeName, '에티오피아 구지 (Light)');
   assert.equal(await page.locator('#sheet').isHidden(), true);
 });
 
 await scenario('keeps the bean form above the on-screen keyboard', {}, async ({ page }) => {
-  await page.click('#beans [data-add]');
+  await openBeanForm(page);
   const bottom = await page.locator('#bean-save').evaluate((n) => n.getBoundingClientRect().bottom / innerHeight);
   assert.ok(bottom < 0.55, `save button sits at ${Math.round(bottom * 100)}% of the screen height`);
 });
 
-const manyBeans = (mock) => {
-  for (let i = 4; i <= 60; i++) {
-    mock.state.beans.push({ id: `bean-${i}`, roaster: i % 2 ? '커피 리브레' : '프릳츠 커피 컴퍼니', name: `수입 원두 이름이 긴 것 ${i}`, archived: false });
-    mock.state.batches.push({ id: `batch-${i}`, beanId: `bean-${i}`, roastLevel: 'medium', roastDate: null, archived: false });
-  }
-  mock.state.shots = [40, 40, 21, 33, 8, 50].map((n) => ({ id: `s${n}`, workflow: { context: { beanBatchId: `batch-${n}` } } }));
-};
-await scenario('with many beans the row holds the five used last, and the rest open from a list', { prepare: manyBeans }, async ({ page, mock }) => {
-  const row = () => page.locator('#beans .bean[data-id]').evaluateAll((ns) => ns.map((n) => n.dataset.id));
-  await until(async () => (await row()).join() === 'bean-1,bean-8,bean-21,bean-33,bean-40', 'the bean in use and those of the latest shots');
-  // all of it is in sight: nothing to swipe
-  for (const [width, height] of [[1366, 1024], [1280, 800], [1024, 768]]) {
-    await page.setViewportSize({ width, height });
-    assert.ok(await page.locator('#beans').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `the row fits at ${width}`);
-    const all = await page.locator('#beans [data-all]').boundingBox();
-    assert.ok(all.width >= 40 && all.height >= 40, `the list button is large enough at ${width}: ${all.width}x${all.height}`);
-    await noOverflow(page);
-  }
-  await page.setViewportSize({ width: 1366, height: 1024 });
-  await page.screenshot({ path: path.join(out, 'beans-row.png') });
-  // choosing one in the row moves nothing
-  await page.click('#beans .bean[data-id="bean-33"]');
-  await until(() => mock.state.workflow.context.beanBatchId === 'batch-33', 'chosen');
-  assert.equal((await row()).join(), 'bean-1,bean-8,bean-21,bean-33,bean-40');
-  // the list: every bean, found by name or roaster
-  await page.click('#beans [data-all]');
-  assert.equal(await page.locator('#sheet .item[data-id]').count(), 60);
-  assert.equal(await page.locator('#sheet .item.on').getAttribute('data-id'), 'bean-33');
-  const box = await page.locator('#sheet .panel').boundingBox();
-  assert.ok(box.y + box.height <= 1024, 'the list scrolls inside the screen');
-  await page.screenshot({ path: path.join(out, 'beans-list.png') });
-  await page.fill('#list-search', '리브레');
-  assert.equal(await page.locator('#sheet .item[data-id]:visible').count(), 28);
-  await page.fill('#list-search', '긴 것 57');
-  assert.equal(await page.locator('#sheet .item[data-id]:visible').count(), 1);
-  assert.equal(await page.locator('#sheet .item-row:visible').count(), 1, 'its edit button goes with it');
-  await page.click('#sheet .item[data-id="bean-57"]');
-  assert.equal(await page.locator('#sheet').isVisible(), false);
-  // the new one takes the place of the one used longest ago
-  await until(async () => (await row()).join() === 'bean-1,bean-21,bean-33,bean-40,bean-57', 'the oldest leaves the row');
-  await expectText(page, '#beans .bean.on b', /57/);
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal((await row()).join(), 'bean-1,bean-21,bean-33,bean-40,bean-57', 'remembered');
-  // a bean outside the row can be edited or put away from the list too
-  await page.click('#beans [data-all]');
-  await page.click('#sheet [data-more="bean-12"]');
-  await page.click('#sheet [data-act="archive"]');
-  await until(() => mock.state.beans.find((b) => b.id === 'bean-12').archived === true, 'put away');
-});
-
-await scenario('with five beans or fewer there is no list button', {}, async ({ page }) => {
-  assert.equal(await page.locator('#beans .bean[data-id]').count(), 3);
-  assert.equal(await page.locator('#beans [data-all]').count(), 0);
-});
-
 await scenario('refuses a bean without a name', {}, async ({ page, mock }) => {
-  await page.click('#beans [data-add]');
+  await openBeanForm(page);
   await page.fill('#bean-roaster', '리브레');
   await page.click('#bean-save');
   assert.equal(await page.locator('#sheet').isVisible(), true);
   assert.equal(mock.state.beans.length, 3);
   await page.click('#sheet [data-act="cancel"]');
   assert.equal(await page.locator('#sheet').isHidden(), true);
-});
-
-await scenario('a profile with many steps still fits the screen', {}, async ({ page, mock }) => {
-  const step = mock.state.workflow.profile.steps[0];
-  mock.state.workflow.profile.steps = ['Fill start', 'Fill', 'Infuse', 'Pressure Up', '9 Bar Hold', 'Pressure Decline', '5 Bar Hold', 'Flow Limit'].map((name) => ({ ...step, name }));
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.locator('#phases .ph').count(), 8);
-  const width = page.viewportSize().width;
-  for (const sel of ['#go', '#r-weight', '.chart', '#phases', '#settings']) {
-    const box = await page.locator(sel).boundingBox();
-    assert.ok(box.x + box.width <= width, `${sel} ends at ${Math.round(box.x + box.width)} on a ${width} wide screen`);
-  }
 });
 
 const withNotes = (mock) => {
@@ -660,7 +403,7 @@ await scenario('picks another profile', {}, async ({ page, mock }) => {
   await expectText(page, '#profile b', "Damian's LM Leva");
   await expectText(page, '#temp .value', /^88\.0/);
   await expectText(page, '#yield .value', /^37\.0/);
-  assert.equal(await page.locator('#phases .ph').count(), 4);
+  assert.equal(await page.getAttribute('#chart', 'data-steps'), '4');
   assert.equal(mock.state.workflow.profile.title, "Damian's LM Leva");
 });
 
@@ -706,39 +449,6 @@ await scenario('removes a grinder after asking', {}, async ({ page, mock }) => {
   assert.equal(mock.state.grinders[0].archived, true);
   await page.click('#grinder');
   assert.equal(await page.locator('#sheet [data-remove]').count(), 0);
-});
-
-await scenario('edits and archives a bean from a long press', {}, async ({ page, mock }) => {
-  await hold(page, '#beans .bean[data-id="bean-1"]');
-  await page.click('#sheet [data-act="edit"]');
-  assert.equal(await page.inputValue('#bean-name'), 'Dark Libre');
-  await page.selectOption('#bean-roast', 'Medium Dark');
-  await page.click('#bean-save');
-  await expectText(page, '#beans .bean.on span', 'COFFEE LIBRE · Medium Dark');
-  assert.equal(mock.state.workflow.context.coffeeName, 'Dark Libre (Medium Dark)');
-  await hold(page, '#beans .bean[data-id="bean-2"]');
-  await page.click('#sheet [data-act="archive"]');
-  await until(async () => (await page.locator('#beans .bean[data-id]').count()) === 2, 'bean left the row');
-  assert.equal(mock.state.beans.find((b) => b.id === 'bean-2').archived, true);
-  await expectText(page, '#beans .bean.on b', 'Dark Libre');
-});
-
-await scenario('keeps long names inside the screen', {}, async ({ page }) => {
-  await page.click('#beans [data-add]');
-  await page.fill('#bean-roaster', '아주아주긴이름의로스터리'.repeat(3));
-  await page.fill('#bean-name', '끝없이이어지는원두이름'.repeat(6));
-  await page.click('#bean-save');
-  await expectText(page, '#beans .bean.on b', /끝없이/);
-  await noOverflow(page);
-  const w = await page.locator('#beans .bean.on').evaluate((n) => n.getBoundingClientRect().width);
-  assert.ok(w < 320, `bean chip too wide: ${w}`);
-});
-
-await scenario('offers Streamline from a long press on settings', {}, async ({ page }) => {
-  await hold(page, '#settings');
-  await expectText(page, '#sheet [data-act="streamline"]', /Streamline/);
-  await page.click('#sheet [data-act="streamline"]');
-  await expectText(page, '#sheet', /Decaid 앱 안에서만/);
 });
 
 await scenario('settings offers the dashboard when the settings plugin is missing', {}, async ({ page }) => {
@@ -829,31 +539,8 @@ await scenario('a long profile list scrolls inside the screen and can be searche
 
 await scenario('the menu no longer offers the simulated machine and scale', {}, async ({ page }) => {
   await page.click('#settings');
-  await page.waitForSelector('#sheet [data-act="background"]');
+  await page.waitForSelector('#sheet [data-act="scale"]');
   assert.equal(await page.locator('#sheet [data-act="simulate"]').count(), 0);
-});
-
-await scenario('the lights behind the glass stand still unless asked; switched on they drift, and that is remembered', {}, async ({ page }) => {
-  const moving = () => page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName !== 'none' && getComputedStyle(n).animationPlayState === 'running');
-  assert.equal(await page.locator('.sky i').count(), 3);
-  // off to begin with: inside the Decaid app a screen that keeps moving makes touches slow to answer
-  assert.equal(await moving(), false);
-  await page.click('#settings');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 꺼짐/);
-  await page.click('#sheet [data-act="motion"]');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 은은하게/);
-  // animated, though it holds still while the menu is open
-  assert.notEqual(await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n).animationName), 'none');
-  await page.click('#sheet [data-act="motion"]');
-  await expectText(page, '#sheet [data-act="motion"]', /배경 움직임: 뚜렷하게/);
-  await page.reload();
-  await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await moving(), true);
-  const a = await page.locator('.sky i').first().boundingBox();
-  await page.waitForTimeout(1500);
-  const b = await page.locator('.sky i').first().boundingBox();
-  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1, 'the light has visibly moved');
-  assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 80, 'but it does not race');
 });
 
 await scenario('a grinder step can be a decimal, typed with a dot or a comma', {}, async ({ page, mock }) => {
@@ -959,7 +646,7 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   assert.equal(saved.target_volume, 1);
   assert.equal(mock.state.profiles[0].profile.steps.length, 3);
   assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9, 'the built-in profile is untouched');
-  assert.equal(await page.locator('#phases .ph').count(), 3);
+  assert.equal(await page.getAttribute('#chart', 'data-steps'), '3');
 });
 
 // Decaid's "Traditional lever machine": a classic pressure profile, sent with numbers as the API does.
@@ -1150,7 +837,7 @@ await scenario('flow calibration as in GFC: line up the flow with the weight of 
     const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     const near = (i, [r, g, b]) => data[i + 3] > 200 && Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 30;
     const found = {};
-    for (const [name, rgb] of Object.entries({ pressure: [134, 242, 174], flow: [134, 200, 255], weight: [201, 154, 107] })) {
+    for (const [name, rgb] of Object.entries({ pressure: [121, 236, 192], flow: [121, 188, 255], weight: [178, 122, 78] })) {
       let count = 0, sum = 0;
       for (let y = 0; y < height; y++) for (let x = Math.round(width / 2); x < width; x++) if (near((y * width + x) * 4, rgb)) { count++; sum += y / height; }
       found[name] = { count, y: sum / count };
@@ -1339,18 +1026,259 @@ await scenario('beside the use button: change your own profile, or copy it and l
   assert.equal(mock.state.profiles.find((p) => p.id === 'own').profile.steps.length, 5);
 });
 
-await scenario('the background can be changed and is remembered', {}, async ({ page, mock }) => {
-  const first = await page.getAttribute('#app', 'data-bg');
-  assert.equal(first, 'dawn');
-  await page.click('#settings');
-  await page.click('#sheet [data-act="background"]');
-  const second = await page.getAttribute('#app', 'data-bg');
-  assert.notEqual(second, first);
-  const image = await page.locator('.sky i').first().evaluate((n) => getComputedStyle(n, '::before').backgroundImage);
-  assert.ok(image.includes('gradient'), 'the new background is drawn');
+// ---- a shot ----
+const mode = (page) => page.getAttribute('#chart', 'data-mode');
+const box = (page, sel) => page.locator(sel).boundingBox();
+const num = async (page, sel) => parseFloat(await text(page, sel));
+
+await scenario('a shot begun at the group head is followed without touching the screen', { ghc: true }, async ({ page, mock }) => {
+  await expectText(page, '#status b', '준비됨');
+  assert.equal(await page.locator('#go').isVisible(), false, 'no start button: shots begin at the machine');
+  await page.click('#tool-flush');
+  await expectText(page, '#tool-ghc', /그룹헤드/);
+  assert.equal(await page.locator('#tool-run').count(), 0);
+  await page.click('#sheet [data-act="cancel"]');
+  await expectText(page, '#phase', '프로파일 미리보기');
+  assert.equal(await mode(page), 'plan');
+  const before = await box(page, '.chart');
+  mock.control.setMachineState('espresso');
+  await expectText(page, '#phase', '추출 준비');
+  await expectText(page, '#phase', '프리인퓨전');
+  await expectText(page, '#facts', /유량 목표\s*4 mL\/s/);
+  // what cannot be changed now is locked, and the graph takes the room
+  for (const sel of ['#profile', '#bean', '#grinder', '#dose .mid', '#settings', '#power']) assert.equal(await page.isDisabled(sel), true, sel);
+  assert.equal(await page.locator('.acts').isVisible(), false);
+  assert.equal(await page.locator('#dose .plus').isVisible(), false);
+  assert.ok((await box(page, '.chart')).height > before.height * 1.2, 'the graph is taller during a shot');
+  await noOverflow(page);
+  await expectText(page, '#phase', '추출', 8000);
+  await expectText(page, '#facts', /압력 목표\s*6 bar/);
+  await page.screenshot({ path: path.join(out, 'shot.png') });
+  // the machine stops by itself at the goal weight
+  await until(async () => (await mode(page)) === 'done', 'the shot ended', 9000);
+  await expectText(page, '#phase', '추출 결과');
+  await expectText(page, '#facts', /비율\s*1 : 2\.0\d/);
+  await expectText(page, '#facts', /최고 압력\s*[89]\.\d bar/);
+  await expectText(page, '#facts', /목표 대비\s*\+?0\.\d g/);
+  await expectText(page, '#r-weight small', /최종 무게/);
+  await expectText(page, '#r-pressure small', /종료 시점/);
+  assert.ok(await num(page, '#r-pressure .value') > 3, 'the reading at the end, not the zero after it');
+  await page.screenshot({ path: path.join(out, 'result.png') });
+  // everything is there again for the next one, without dismissing the result
+  for (const sel of ['#profile', '#bean', '#grind .plus', '#settings', '#tool-steam']) assert.equal(await page.isDisabled(sel), false, sel);
+  // taking the cup away changes nothing
+  const weight = await text(page, '#r-weight .value');
+  mock.state.scale.weight = 0;
+  await page.waitForTimeout(400);
+  assert.equal(await text(page, '#r-weight .value'), weight);
+  // nor does changing the dose for the next shot
+  const facts = await text(page, '#facts');
+  await page.click('#dose .minus');
+  await expectText(page, '#dose .value', /^17\.9/);
+  assert.equal(await text(page, '#facts'), facts);
+  await page.click('#reset');
+  await expectText(page, '#phase', '프로파일 미리보기');
+  await expectText(page, '#r-weight .value', /^0\.0/);
+  assert.equal(mock.state.machine.state, 'idle', 'closing the result starts nothing');
+});
+
+await scenario('a second shot leaves nothing of the first behind', { ghc: true }, async ({ page, mock }) => {
+  mock.control.setMachineState('espresso');
+  await until(async () => (await num(page, '#r-time .value')) > 1.5, 'the first runs', 8000);
+  mock.control.setMachineState('idle');
+  await expectText(page, '#phase', '목표 전에 멈춤');
+  assert.equal(await page.getAttribute('#chart', 'data-steps') < '3', true, 'steps that never ran are not drawn');
+  const axis = Number(await page.getAttribute('#chart', 'data-axis'));
+  assert.ok(axis < 5 && axis >= await num(page, '#r-time .value') - 0.06, `the axis ends with the shot: ${axis}`);
+  mock.control.setMachineState('espresso');
+  await expectText(page, '#phase', '추출 준비');
+  await expectText(page, '#r-time .value', /^0\.0/);
+  assert.equal(await page.locator('#reset').isVisible(), false);
+  await expectText(page, '#phase', '프리인퓨전');
+  assert.ok(await num(page, '#r-time .value') < 1.5);
+});
+
+await scenario('an open list makes way when a shot begins; a form being filled in stays', { ghc: true }, async ({ page, mock }) => {
+  await page.click('#dose .mid');
+  mock.control.setMachineState('espresso');
+  await until(() => page.locator('#pad').isHidden(), 'the keypad closes');
+  mock.control.setMachineState('idle');
+  await until(async () => !(await page.isDisabled('#profile')), 'unlocked');
+  await page.click('#profile');
+  mock.control.setMachineState('espresso');
+  await until(() => page.locator('#sheet').isHidden(), 'the list closes');
+  mock.control.setMachineState('idle');
+  await until(async () => !(await page.isDisabled('#bean')), 'unlocked');
+  await page.click('#bean');
+  await page.click('#sheet [data-add]');
+  await page.fill('#bean-name', '적는 중');
+  mock.control.setMachineState('espresso');
+  await until(() => mock.state.machine.substate === 'preinfusion', 'the shot runs');
+  await page.waitForTimeout(200);
+  assert.equal(await page.inputValue('#bean-name'), '적는 중');
+});
+
+await scenario('without a touch panel on the group head the screen starts and stops', {}, async ({ page, mock }) => {
+  await expectText(page, '#go', '추출 시작');
+  const start = await box(page, '#go');
+  await page.click('#go');
+  await expectText(page, '#go', '정지');
+  const stop = await box(page, '#go');
+  assert.deepEqual([stop.x, stop.y, stop.width, stop.height].map(Math.round), [start.x, start.y, start.width, start.height].map(Math.round), 'stop is where start was');
+  assert.equal(await page.isDisabled('#tool-steam'), true);
+  await until(async () => (await num(page, '#r-weight .value')) > 5, 'weight rises', 8000);
+  await page.click('#go');
+  await expectText(page, '#go', '추출 시작');
+  assert.equal(mock.state.machine.state, 'idle');
+});
+
+await scenario('losing the scale during a shot leaves a dash, not a made-up result', { ghc: true }, async ({ page, mock }) => {
+  mock.control.setMachineState('espresso');
+  await until(async () => (await num(page, '#r-weight .value')) > 3, 'weight rises', 8000);
+  mock.control.setScaleConnected(false);
+  await expectText(page, '#r-weight .value', '저울 연결');
+  mock.control.setMachineState('idle');
+  await expectText(page, '#r-weight .value', /^–/);
+  await expectText(page, '#facts', /비율\s*–/);
+  await expectText(page, '#facts', /목표 대비\s*–/);
+  await expectText(page, '#phase', '추출 결과');
+});
+
+await scenario('a lost machine shows dashes instead of the last readings', {}, async ({ page, mock }) => {
+  await expectText(page, '#r-temp .value', /^92\.8/);
+  mock.control.setMachineConnected(false);
+  await expectText(page, '#r-temp .value', /^–/);
+  mock.control.setMachineConnected(true);
+  await expectText(page, '#r-temp .value', /^92\.8/);
+});
+
+await scenario('a tap on a reading takes its line out of the graph, and that is remembered', {}, async ({ page }) => {
+  // counts pixels close to a colour
+  const inked = (rgb) => page.locator('#chart').evaluate((c, [r, g, b]) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 24) n++; return n; }, rgb);
+  const RED = [255, 79, 79];
+  await until(async () => (await inked(RED)) > 300, 'temperature is drawn in red');
+  await page.click('#r-temp');
+  await until(async () => (await page.getAttribute('#r-temp', 'aria-pressed')) === 'false', 'switched off');
+  await until(async () => (await inked(RED)) === 0, 'the red line and its scale are gone');
+  await expectText(page, '#r-temp .value', /^92\.8/);
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.getAttribute('#app', 'data-bg'), second);
+  assert.equal(await page.getAttribute('#r-temp', 'aria-pressed'), 'false');
+  assert.equal(await page.getAttribute('#r-pressure', 'aria-pressed'), 'true');
+  const ink = (id) => page.locator(`#${id}`).evaluate((n) => getComputedStyle(n).getPropertyValue('--ink').trim());
+  const { INK } = await import('../js/palette.js');
+  assert.deepEqual([await ink('r-pressure'), await ink('r-flow'), await ink('r-temp'), await ink('r-weight')], [INK.pressure, INK.flow, INK.temp, INK.weight], 'the page and the graph use the same colours');
+});
+
+await scenario('everything fits, with room for a finger, on each size of tablet', { ghc: true }, async ({ page, mock }) => {
+  const check = async (label) => {
+    await noOverflow(page);
+    for (const sel of ['.name b', '#bean', '#r-weight .value', '#r-time .value', '#phase']) {
+      const b = await box(page, sel);
+      assert.ok(b.x >= 0 && b.x + b.width <= page.viewportSize().width, `${sel} inside the screen ${label}`);
+    }
+    const [w, t] = [await page.locator('#r-weight .value').evaluate((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().right; }), await page.locator('#r-time .value').evaluate((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().left; })];
+    assert.ok(w < t, `weight ${w} and time ${t} stay apart ${label}`);
+  };
+  for (const [width, height] of [[1366, 1024], [1280, 800], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(80);
+    for (const sel of ['#dye', '#power', '#settings', '#profile', '#bean', '#grinder', '#grind .minus', '#dose .mid', '#temp .plus', '#r-temp', '#tool-steam']) {
+      const b = await box(page, sel);
+      assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${Math.round(b.width)}x${Math.round(b.height)} at ${width}`);
+    }
+    for (const id of ['grind', 'dose', 'yield', 'temp']) assert.ok(await page.locator(`#${id} .mid`).evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `#${id} fits at ${width}`);
+    assert.ok((await box(page, '.chart')).height > height * 0.3, `the graph has room at ${width}`);
+    await check(`at ${width}`);
+  }
+  // names and numbers as long as they get
+  mock.state.workflow.profile.title = 'Visualizer/아주 긴 이름의 프로파일 Extractamundo Dos! 저압 블루밍 (수정)';
+  Object.assign(mock.state.beans[0], { roaster: '아주아주긴이름의로스터리'.repeat(3), name: '끝없이이어지는원두이름'.repeat(4) });
+  mock.state.workflow.context.targetYield = 250.5;
+  mock.state.scale.weight = 248.8;
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  await expectText(page, '#r-weight .value', /^248\.8/);
+  await check('with long names');
+  const [p, b] = [await box(page, '#profile'), await box(page, '#bean')];
+  assert.ok(p.x + p.width <= b.x, 'profile and bean do not overlap');
+  await page.screenshot({ path: path.join(out, 'long.png') });
+});
+
+await scenario('a profile with many steps is drawn whole', { ghc: true }, async ({ page, mock }) => {
+  const step = mock.state.workflow.profile.steps[0];
+  mock.state.workflow.profile.steps = ['Fill start', 'Fill', 'Infuse', 'Pressure Up', '9 Bar Hold', 'Pressure Decline', '5 Bar Hold', 'Flow Limit'].map((name) => ({ ...step, name }));
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  await until(async () => (await page.getAttribute('#chart', 'data-steps')) === '8', 'eight steps');
+  await noOverflow(page);
+});
+
+await scenario('the axis stands still and gives way before a long shot reaches the edge', { ghc: true, speed: 20 }, async ({ page, mock }) => {
+  mock.state.workflow.context.targetYield = 0; // the mock then pours for 45 seconds
+  await page.reload();
+  await page.waitForSelector('#app[data-ready="true"]');
+  mock.control.setMachineState('espresso');
+  // the mock is faster than its clock, so the shot is measured by what the screen shows
+  let still = 0, seen = 0;
+  await until(async () => {
+    const [axis, t, m] = await page.evaluate(() => { const c = document.querySelector('#chart'); return [Number(c.dataset.axis), parseFloat(document.querySelector('#r-time .value').textContent), c.dataset.mode]; });
+    if (m === 'running' && t > 0) { seen++; assert.ok(axis >= t, `axis ${axis} holds ${t}`); if (axis === 28) still++; }
+    return m === 'done';
+  }, 'the shot ended', 9000);
+  assert.ok(seen > 5 && still > 5, `${seen} looks, ${still} at the first axis`);
+});
+
+// ---- beans ----
+const manyBeans = (mock) => {
+  for (let i = 4; i <= 60; i++) {
+    mock.state.beans.push({ id: `bean-${i}`, roaster: i % 2 ? '커피 리브레' : '프릳츠 커피 컴퍼니', name: `수입 원두 이름이 긴 것 ${i}`, archived: false });
+    mock.state.batches.push({ id: `batch-${i}`, beanId: `bean-${i}`, roastLevel: 'medium', roastDate: null, archived: false });
+  }
+  mock.state.shots = [40, 40, 21, 33, 8, 50].map((n) => ({ id: `s${n}`, workflow: { context: { beanBatchId: `batch-${n}` } } }));
+};
+await scenario('the bean list has the ones used last on top, then all others', { prepare: manyBeans }, async ({ page, mock }) => {
+  const first = () => page.locator('#sheet .item[data-id]').evaluateAll((ns) => ns.slice(0, 5).map((n) => n.dataset.id).join());
+  await page.waitForTimeout(300);
+  await page.click('#bean');
+  await expectText(page, '#sheet h2', /원두\s*60개/);
+  assert.equal(await first(), 'bean-1,bean-40,bean-21,bean-33,bean-8');
+  assert.equal(await page.locator('#sheet .item[data-id]').count(), 60);
+  const panel = await box(page, '#sheet .panel');
+  assert.ok(panel.y + panel.height <= 1024, 'the list scrolls inside the screen');
+  await page.screenshot({ path: path.join(out, 'beans.png') });
+  await page.fill('#list-search', '긴 것 57');
+  assert.equal(await page.locator('#sheet .item-row:visible').count(), 1);
+  assert.equal(await page.locator('#sheet .part:visible').count(), 0);
+  await page.click('#sheet .item[data-id="bean-57"]');
+  await expectText(page, '#bean b', /57/);
+  await until(() => mock.state.workflow.context.beanBatchId === 'batch-57', 'chosen');
+  await page.click('#bean');
+  assert.equal(await first(), 'bean-57,bean-1,bean-40,bean-21,bean-33');
+  await page.click('#sheet [data-more="bean-12"]');
+  await page.click('#sheet [data-act="archive"]');
+  await until(() => mock.state.beans.find((b) => b.id === 'bean-12').archived === true, 'put away');
+});
+
+await scenario('the chosen bean says how many days ago it was roasted', { prepare: roastedDaysAgo(9) }, async ({ page }) => {
+  await expectText(page, '#bean em', '9일째');
+});
+
+await scenario('edits a bean from a long press, and another bean clears the last result', { ghc: true }, async ({ page, mock }) => {
+  await hold(page, '#bean');
+  await page.click('#sheet [data-act="edit"]');
+  assert.equal(await page.inputValue('#bean-name'), 'Dark Libre');
+  await page.selectOption('#bean-roast', 'Medium Dark');
+  await page.click('#bean-save');
+  await expectText(page, '#bean span', 'COFFEE LIBRE · Medium Dark');
+  mock.control.setMachineState('espresso');
+  await until(async () => (await num(page, '#r-time .value')) > 0.5, 'a shot runs', 8000);
+  mock.control.setMachineState('idle');
+  await until(async () => (await mode(page)) === 'done', 'ended');
+  await page.click('#bean');
+  await page.click('#sheet .item[data-id="bean-2"]');
+  await expectText(page, '#bean b', '에스쇼콜라');
+  await until(async () => (await mode(page)) === 'plan', 'the result was the other bean\'s');
 });
 
 await browser.close();

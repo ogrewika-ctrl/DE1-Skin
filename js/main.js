@@ -8,7 +8,7 @@ import { copyTitle } from './profile-edit.js';
 import { createNumpad } from './numpad.js';
 import { dyeUrl } from './logic.js';
 
-const SKIN_NAME = 'DE1 Glass';
+const SKIN_NAME = 'DE1 Trace';
 const params = new URLSearchParams(location.search);
 // `apiPort` exists for development against the mock; Decaid always serves its API on 8080.
 const api = createApi({ port: Number(params.get('apiPort')) || 8080 });
@@ -36,63 +36,19 @@ const openDye = () => {
 
 const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
 
-// Background behind the glass. Remembered on this device only.
-const BACKGROUNDS = [['dawn', '새벽'], ['espresso', '에스프레소'], ['aurora', '오로라'], ['plain', '단색']];
-const BG_KEY = 'de1-glass-bg';
-const background = {
-  name: () => BACKGROUNDS.find(([id]) => id === root.dataset.bg)?.[1] ?? '',
-  next() {
-    const at = BACKGROUNDS.findIndex(([id]) => id === root.dataset.bg);
-    root.dataset.bg = BACKGROUNDS[(at + 1) % BACKGROUNDS.length][0];
-    try { localStorage.setItem(BG_KEY, root.dataset.bg); } catch { /* private mode: not remembered */ }
-  },
-};
-// The lights of the background can drift. Off unless asked: inside the Decaid app a screen that keeps moving
-// makes touches slow to answer. Remembered on this device only.
-const MOTIONS = [['off', '꺼짐'], ['calm', '은은하게'], ['on', '뚜렷하게']];
-const MOTION_KEY = 'de1-glass-motion';
-const motion = {
-  name: () => MOTIONS.find(([id]) => id === root.dataset.motion)?.[1] ?? '',
-  next() {
-    const at = MOTIONS.findIndex(([id]) => id === root.dataset.motion);
-    root.dataset.motion = MOTIONS[(at + 1) % MOTIONS.length][0];
-    try { localStorage.setItem(MOTION_KEY, root.dataset.motion); } catch { /* private mode: not remembered */ }
+// Which readings are drawn in the graph. Remembered on this device only.
+const LINES_KEY = 'de1-trace-lines';
+const lines = {
+  shown: { pressure: true, flow: true, temp: true, weight: true },
+  toggle(name) {
+    this.shown[name] = !this.shown[name];
+    try { localStorage.setItem(LINES_KEY, JSON.stringify(this.shown)); } catch { /* private mode: not remembered */ }
   },
 };
 try {
-  const savedMotion = localStorage.getItem(MOTION_KEY);
-  if (MOTIONS.some(([id]) => id === savedMotion)) root.dataset.motion = savedMotion;
-} catch { /* keep the default */ }
-// The filled lines and their glowing ends during a shot. Remembered on this device only.
-const FX_KEY = 'de1-glass-fx';
-const fx = {
-  name: () => (root.dataset.fx === 'off' ? '꺼짐' : '켜짐'),
-  next() {
-    root.dataset.fx = root.dataset.fx === 'off' ? 'on' : 'off';
-    try { localStorage.setItem(FX_KEY, root.dataset.fx); } catch { /* private mode: not remembered */ }
-  },
-};
-try { if (localStorage.getItem(FX_KEY) === 'off') root.dataset.fx = 'off'; } catch { /* keep the default */ }
-// How strongly the panels look like glass. Remembered on this device only.
-const GLASSES = [['liquid', '리퀴드 글라스'], ['soft', '기본'], ['clear', '선명한 유리'], ['thick', '두꺼운 유리'], ['frost', '서리 유리']];
-// the key was renamed when "liquid" became the default look, so everyone sees it once
-const GLASS_KEY = 'de1-glass-look';
-const glass = {
-  name: () => GLASSES.find(([id]) => id === root.dataset.glass)?.[1] ?? '',
-  next() {
-    const at = GLASSES.findIndex(([id]) => id === root.dataset.glass);
-    root.dataset.glass = GLASSES[(at + 1) % GLASSES.length][0];
-    try { localStorage.setItem(GLASS_KEY, root.dataset.glass); } catch { /* private mode: not remembered */ }
-  },
-};
-try {
-  const savedGlass = new URLSearchParams(location.search).get('glass') ?? localStorage.getItem(GLASS_KEY);
-  if (GLASSES.some(([id]) => id === savedGlass)) root.dataset.glass = savedGlass;
-} catch { /* keep the default */ }
-try {
-  const saved = localStorage.getItem(BG_KEY);
-  if (BACKGROUNDS.some(([id]) => id === saved)) root.dataset.bg = saved;
-} catch { /* keep the default */ }
+  const saved = JSON.parse(localStorage.getItem(LINES_KEY));
+  for (const name of Object.keys(lines.shown)) if (typeof saved?.[name] === 'boolean') lines.shown[name] = saved[name];
+} catch { /* keep all */ }
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
@@ -110,8 +66,17 @@ const editProfile = (id, copy) => {
   };
   if (!simpleEditor.open(from)) editor.open(from);
 };
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editProfile, onAutoCal: openAutoCal, pad });
-mountUi(root, store, {
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, onEditProfile: editProfile, onAutoCal: openAutoCal, pad });
+// A shot begins at the machine whenever the user likes. A list or a value still open then gives way to it;
+// a form being filled in, or a profile being edited, stays.
+const makeWay = () => {
+  if (!root.querySelector('#editor').hidden || !root.querySelector('#simple').hidden) return;
+  if (root.querySelector('#sheet').querySelector('input:not([type="search"])')) return;
+  pad.close();
+  sheets.close();
+};
+mountUi(root, store, lines, {
+  onShotStart: makeWay,
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,
   onEditValue: sheets.valueForm,
