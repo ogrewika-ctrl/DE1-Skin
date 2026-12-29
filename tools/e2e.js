@@ -303,6 +303,11 @@ await scenario('the chart shows the profile until a shot is pulled, and the goal
   await page.click('#go');
   await expectText(page, '#go', '정지');
   await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
+  // the goals of the whole profile (28 s) lie ready ahead of the trace; a finished shot fills the width
+  assert.equal(await page.getAttribute('#chart', 'data-axis'), '28.0');
+  await until(async () => parseFloat(await text(page, '#r-time .value')) > 1, 'the shot runs');
+  await page.click('#go');
+  await until(async () => Number(await page.getAttribute('#chart', 'data-axis')) < 28, 'the finished shot fills the width');
 });
 
 await scenario('the glass look can be changed and is remembered', {}, async ({ page }) => {

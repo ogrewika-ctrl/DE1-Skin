@@ -15,6 +15,9 @@ const DOSE_MAX = 100;
 const YIELD_MAX = 2000;
 const GRIND_MAX_LENGTH = 12;
 
+// plan: the profile's steps as they were when the shot began
+const freshShot = () => ({ running: false, seconds: 0, series: [], phases: [], boundaries: [], plan: [] });
+
 export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs = 2500, stopGuardMs = 700 } = {}) {
   const state = {
     ready: false, connected: false, apiUp: true,
@@ -27,7 +30,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     // machine: the value read last; base: for every profile without its own; auto: the plugin looks after it
     flowCal: { machine: null, base: null, profiles: {}, since: 0, plugin: false, auto: false },
     ghc: null,              // true: the machine has buttons on the group head, and starts only from them
-    shot: { running: false, seconds: 0, series: [], phases: [], boundaries: [] },
+    shot: freshShot(),
     notice: null,
   };
 
@@ -220,7 +223,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   // The last shot's graph makes way for the profile's own shape once another profile is chosen.
   function clearShot() {
     if (state.machine.state === 'espresso') return;
-    state.shot = { running: false, seconds: 0, series: [], phases: [], boundaries: [] };
+    state.shot = freshShot();
     emit();
   }
 
@@ -578,15 +581,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     m.flow = snap.flow ?? 0;
     m.mixTemp = snap.mixTemperature ?? 0;
     m.groupTemp = snap.groupTemperature ?? 0;
-    // What the machine is asked for right now. It reports 0 for a value the step does not steer: that is no goal.
-    const goal = (v) => (v > 0 ? v : null);
     m.frame = snap.profileFrame ?? 0;
     const at = Date.parse(snap.timestamp) || Date.now();
 
     if (m.state === 'espresso' && was !== 'espresso') {
       shotStart = null;
       tracker = createPhaseTracker((state.workflow?.profile?.steps ?? []).map((s) => s.name ?? ''));
-      state.shot = { running: true, seconds: 0, series: [], phases: [], boundaries: [] };
+      state.shot = { ...freshShot(), running: true, plan: structuredClone(state.workflow?.profile?.steps ?? []) };
       if (state.workflow) saveCombo();
     }
     // The clock runs only while water is on the puck: not during the heating before, nor the tail after.
@@ -595,8 +596,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const t = (at - shotStart) / 1000;
       tracker.update(m.frame, t);
       state.shot.seconds = t;
-      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight, wf: state.scale.connected ? state.scale.weightFlow : null,
-        pg: goal(snap.targetPressure), fg: goal(snap.targetFlow), tg: goal(snap.targetGroupTemperature) });
+      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight, wf: state.scale.connected ? state.scale.weightFlow : null });
       state.shot.phases = tracker.phases();
       state.shot.boundaries = tracker.boundaries();
     } else if (m.state !== 'espresso' && was === 'espresso') {

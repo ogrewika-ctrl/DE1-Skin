@@ -142,13 +142,11 @@ export function createPhaseTracker(stepNames) {
   };
 }
 
-// The time axis as in Streamline: while a shot runs its trace always reaches 93% of the width, from the first seconds on;
-// a finished shot fills the width.
-const LIVE_WIDTH = 0.93;
-export function axisMax(tSeconds, running = false) {
-  return Math.max(0.5, tSeconds) / (running ? LIVE_WIDTH : 1);
+// The time axis of a finished shot: it fills the width.
+export function axisMax(tSeconds) {
+  return Math.max(0.5, tSeconds);
 }
-// Seconds between two time labels, also as in Streamline.
+// Seconds between two time labels, as in Streamline.
 export function timeTick(tSeconds) {
   return tSeconds < 15 ? 1 : tSeconds < 60 ? 5 : tSeconds < 100 ? 20 : 30;
 }
@@ -157,7 +155,7 @@ export function timeTick(tSeconds) {
 // The machine can be asked for up to 12 bar and flow steps may push it a little further; 16 keeps a wild reading from flattening the chart.
 export function scaleTop(series) {
   let peak = 0;
-  for (const d of series) for (const v of [d.p, d.f, d.wf, d.pg, d.fg]) if (Number.isFinite(v) && v > peak) peak = v;
+  for (const d of series) for (const v of [d.p, d.f, d.wf]) if (Number.isFinite(v) && v > peak) peak = v;
   return Math.min(16, Math.max(10, Math.ceil(peak / 2) * 2));
 }
 
@@ -172,7 +170,7 @@ export function reveal(series, t) {
   if (b.t === t) return series.slice(0, i + 1);
   const k = (t - a.t) / (b.t - a.t);
   const mix = (key) => (typeof a[key] === 'number' && typeof b[key] === 'number' ? a[key] + (b[key] - a[key]) * k : a[key]);
-  return [...series.slice(0, i), { ...Object.fromEntries(Object.keys(a).map((key) => [key, mix(key)])), t }];
+  return [...series.slice(0, i), { t, p: mix('p'), f: mix('f'), temp: mix('temp'), w: mix('w'), wf: mix('wf') }];
 }
 
 // Flush, hot water and steam: where each lives in the workflow and what can be set.
@@ -259,7 +257,7 @@ export function tankFullMm(mm, percentNow) {
 
 // ---- temperature scale of the shot chart ----
 export function tempScale(series) {
-  const cool = series.some((d) => [d.temp, d.tg].some((v) => typeof v === 'number' && v < 80));
+  const cool = series.some((d) => typeof d.temp === 'number' && d.temp < 80);
   return { min: cool ? 0 : 80, max: 100 };
 }
 

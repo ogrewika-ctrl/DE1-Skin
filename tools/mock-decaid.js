@@ -79,13 +79,10 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
 
   const snapshot = () => {
     const m = state.machine;
-    const now = state.workflow.profile.steps[Math.min(m.frame, state.workflow.profile.steps.length - 1)];
-    const target = now?.temperature ?? 93;
-    // Like a DE1: only the value the step steers has a goal, the other one reads 0.
-    const goal = (pump) => (m.state === 'espresso' && now?.pump === pump ? Number(now[pump]) || 0 : 0);
+    const target = state.workflow.profile.steps[Math.min(m.frame, state.workflow.profile.steps.length - 1)]?.temperature ?? 93;
     return {
       timestamp: new Date().toISOString(), state: { state: m.state, substate: m.substate },
-      flow: m.flow, pressure: m.pressure, targetFlow: goal('flow'), targetPressure: goal('pressure'),
+      flow: m.flow, pressure: m.pressure, targetFlow: m.flow, targetPressure: m.pressure,
       mixTemperature: target - 0.2, groupTemperature: target - 0.3, targetMixTemperature: target, targetGroupTemperature: target,
       profileFrame: m.frame, steamTemperature: state.workflow.steamSettings.targetTemperature >= 135 ? state.workflow.steamSettings.targetTemperature : 30,
     };

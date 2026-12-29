@@ -1,7 +1,7 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, axisMax, timeTick, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, beanRow, scaleTop } from './logic.js';
-import { drawChart, drawPreview } from './chart.js';
-import { preview } from './profile-edit.js';
+import { profileTemperature, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, beanRow, scaleTop } from './logic.js';
+import { drawChart } from './chart.js';
+import { planTrack, traceAxis, axisTick, goalTop } from './trace.js';
 
 const HOLD_MS = 600;
 const REPEAT_DELAY_MS = 400;
@@ -164,12 +164,9 @@ export function mountUi(root, store, handlers = {}) {
     if (key !== chartKey) {
       chartKey = key;
       attr(el.chart, 'data-mode', planned ? 'preview' : 'shot');
-      if (planned) drawPreview(el.chart, preview(s.workflow.profile ?? {}), -1, '프로파일 미리보기 (목표값)');
-      else {
-        if (series.length !== shownCount) { shownCount = series.length; arrivedAt = now(); }
-        drawShot();
-        if (s.shot.running) glide();
-      }
+      if (series.length !== shownCount) { shownCount = series.length; arrivedAt = now(); }
+      drawShot();
+      if (s.shot.running) glide();
     }
   }
 
@@ -181,7 +178,8 @@ export function mountUi(root, store, handlers = {}) {
   let gliding = false;
   const now = () => globalThis.performance?.now?.() ?? Date.now();
   function drawShot() {
-    const { series, boundaries, running } = store.state.shot;
+    const { shot, workflow } = store.state;
+    const { series, boundaries, running } = shot;
     const n = series.length;
     let shown = series;
     if (running && n >= 2) {
@@ -189,13 +187,18 @@ export function mountUi(root, store, handlers = {}) {
       shown = reveal(series, series[n - 1].t - gap + Math.min(gap, (now() - arrivedAt) / 1000));
     }
     const last = shown.length ? shown[shown.length - 1].t : 0;
-    const axis = axisMax(last, running);
+    const phase = running ? 'running' : n ? 'done' : 'plan';
+    const steps = (phase === 'plan' ? workflow.profile?.steps : shot.plan) ?? [];
+    // while the group still heats nothing has begun: every goal lies ahead
+    const track = running && !n ? planTrack(steps) : planTrack(steps, { phase, boundaries: boundaries.filter((b) => b <= last), now: last });
+    // from the whole plan, not from what is left of it: a step that ends early must not make the axis jump
+    const axis = traceAxis(planTrack(steps).end, last, phase);
     attr(el.chart, 'data-axis', axis.toFixed(1));
     const fx = el.app.dataset.fx !== 'off';
     attr(el.chart, 'data-live', String(fx && running));
-    const top = scaleTop(series);   // from everything measured, not only what is revealed, so it does not hop mid-frame
+    const top = Math.max(goalTop(track), scaleTop(series));   // from everything measured, not only what is revealed, so it does not hop mid-frame
     attr(el.chart, 'data-top', String(top));
-    drawChart(el.chart, { series: shown, boundaries: boundaries.filter((b) => b <= axis), axisMax: axis, tick: timeTick(last), top, fill: fx, live: fx && running });
+    drawChart(el.chart, { series: shown, track, phase, axisMax: axis, tick: axisTick(axis), top, fill: fx, live: fx && running, caption: phase === 'plan' ? '프로파일 미리보기 (목표값)' : '' });
   }
   function glide() {
     if (gliding) return;

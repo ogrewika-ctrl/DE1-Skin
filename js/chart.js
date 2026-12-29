@@ -1,10 +1,10 @@
 // Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left scale (0–10, more when a reading goes above it), temperature on a right 80–100 °C scale (0–100 for a cool shot).
-// Dashed lines are the goals the machine reported (pg, fg, tg).
+// track: the goals of the profile laid out in time (trace.js). Solid while they are all there is to see, dashed beside the readings.
 import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.08)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true, bands = [] }) {
+export function drawChart(canvas, { series, track = { segments: [] }, phase = 'done', axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true, bands = [], caption = '' }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -21,7 +21,7 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
   const left = font * 2.6, right = heat ? font * 3.4 : font * 1.2, top = font * 1.2, bottom = font * 2.2;
   const x = (t) => left + (w - left - right) * (t / axisMax);
   const y = (v) => h - bottom - (h - top - bottom) * (v / TOP);
-  const { min: TEMP_MIN, max: TEMP_MAX } = tempScale(series);
+  const { min: TEMP_MIN, max: TEMP_MAX } = tempScale([...series, ...track.segments]);
   // a grid line is always the same step of temperature (4 °C, or 20 °C for a cool shot), so a taller left scale just adds lines above 100°
   const yTemp = (v) => y(10 * (Math.min(TEMP_MAX, Math.max(TEMP_MIN, v)) - TEMP_MIN) / (TEMP_MAX - TEMP_MIN));
 
@@ -43,9 +43,41 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
   ctx.fillStyle = COLORS.text; ctx.textAlign = 'center';
   for (let t = 0; t <= axisMax + 0.001; t += tick) ctx.fillText(`${t}s`, x(t), h - bottom / 2);
 
-  ctx.strokeStyle = COLORS.text; ctx.setLineDash([4, 4]);
-  for (const b of boundaries) { ctx.beginPath(); ctx.moveTo(x(b), top); ctx.lineTo(x(b), h - bottom); ctx.stroke(); }
-  ctx.setLineDash([]);
+  const clamp = (v) => y(Math.min(TOP, Math.max(0, v)));
+  const plan = phase === 'plan';
+  const stroke = (points, color, width, alpha, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.setLineDash(dash);
+    ctx.beginPath(); points.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.setLineDash([]);
+  };
+  ctx.save(); // a long plan may go on past the axis
+  ctx.beginPath(); ctx.rect(left, 0, w - left - right, h); ctx.clip();
+  for (const s of track.segments) { // where a step begins; one still ahead is only expected there
+    const ahead = phase === 'running' && s.state === 'todo';
+    if (s.t0 > 0) stroke([[x(s.t0), top], [x(s.t0), h - bottom]], '#fff', 1, ahead ? .14 : .28, ahead ? [3, 5] : []);
+  }
+  const dash = plan ? [] : [7, 6];
+  let before = null;
+  for (const s of track.segments) {
+    if (heat && s.temp) stroke([[x(s.t0), yTemp(s.temp)], [x(s.t1), yTemp(s.temp)]], COLORS.temp, plan ? 1.8 : 1.6, plan ? .6 : .45, dash);
+    if (s.key) {
+      const points = s.line.map(([t, v]) => [x(t), clamp(v)]);
+      if (plan) {
+        const shade = ctx.createLinearGradient(0, Math.min(...points.map(([, py]) => py)), 0, h - bottom);
+        const rgb = s.key === 'flow' ? '134,200,255' : '134,242,174';
+        shade.addColorStop(0, `rgba(${rgb},.26)`); shade.addColorStop(1, `rgba(${rgb},.02)`);
+        ctx.fillStyle = shade; ctx.beginPath(); ctx.moveTo(x(s.t0), h - bottom);
+        for (const [px, py] of points) ctx.lineTo(px, py);
+        ctx.lineTo(x(s.t1), h - bottom); ctx.fill();
+      }
+      // the jump between two steps with the same kind of goal belongs to the line
+      if (before?.key === s.key && before.t1 === s.t0) points.unshift([x(before.t1), clamp(before.line.at(-1)[1])]);
+      stroke(points, COLORS[s.key], plan ? 2.6 : 2, plan ? 1 : .7, dash);
+    }
+    before = s;
+  }
+  ctx.restore();
+  if (caption) { ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.fillText(caption, w - right - font * .4, top + font); }
 
   const line = (key, color, width, map, wash = null) => {
     if (series.length === 0) return;
@@ -70,27 +102,6 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * (live ? 2.1 : 1.6), 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
   };
-  // What was asked for: dashed, in the colour of its value, broken where a step asks nothing of it.
-  const goal = (key, color, width, map) => {
-    if (!series.some((d) => typeof d[key] === 'number')) return;
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
-    ctx.setLineDash([width * 3.5, width * 3]);
-    ctx.beginPath();
-    let on = false;
-    for (const d of series) {
-      const has = typeof d[key] === 'number';
-      if (has) { if (on) ctx.lineTo(x(d.t), map(d[key])); else ctx.moveTo(x(d.t), map(d[key])); }
-      on = has;
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-  };
-  const clamp = (v) => y(Math.min(TOP, Math.max(0, v)));
-  ctx.globalAlpha = .45; // the goals lie behind what was measured
-  goal('tg', COLORS.temp, 1.6, yTemp);
-  ctx.globalAlpha = .7;
-  goal('pg', COLORS.pressure, 2, clamp);
-  goal('fg', COLORS.flow, 2, clamp);
   ctx.globalAlpha = .6; // temperature hardly moves: it steps back behind pressure and flow
   line('temp', COLORS.temp, 1.8, yTemp);
   ctx.globalAlpha = 1;
