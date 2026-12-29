@@ -1,4 +1,5 @@
 // Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left scale (0–10, more when a reading goes above it), temperature on a right 80–100 °C scale (0–100 for a cool shot).
+// Dashed lines are the goals the machine reported (pg, fg, tg).
 import { tempScale } from './logic.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.08)', text: 'rgba(255,255,255,.62)' };
@@ -69,7 +70,27 @@ export function drawChart(canvas, { series, boundaries, axisMax, tick = 5, top: 
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x(last.t), map(last[key]), width * (live ? 2.1 : 1.6), 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
   };
+  // What was asked for: dashed, in the colour of its value, broken where a step asks nothing of it.
+  const goal = (key, color, width, map) => {
+    if (!series.some((d) => typeof d[key] === 'number')) return;
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+    ctx.setLineDash([width * 3.5, width * 3]);
+    ctx.beginPath();
+    let on = false;
+    for (const d of series) {
+      const has = typeof d[key] === 'number';
+      if (has) { if (on) ctx.lineTo(x(d.t), map(d[key])); else ctx.moveTo(x(d.t), map(d[key])); }
+      on = has;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
   const clamp = (v) => y(Math.min(TOP, Math.max(0, v)));
+  ctx.globalAlpha = .45; // the goals lie behind what was measured
+  goal('tg', COLORS.temp, 1.6, yTemp);
+  ctx.globalAlpha = .7;
+  goal('pg', COLORS.pressure, 2, clamp);
+  goal('fg', COLORS.flow, 2, clamp);
   ctx.globalAlpha = .6; // temperature hardly moves: it steps back behind pressure and flow
   line('temp', COLORS.temp, 1.8, yTemp);
   ctx.globalAlpha = 1;

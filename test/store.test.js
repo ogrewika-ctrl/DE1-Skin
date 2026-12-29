@@ -174,7 +174,10 @@ test('a shot records a series, phases and boundaries, and keeps them afterwards'
   await until(() => !store.state.shot.running, 6000);
   const shot = store.state.shot;
   assert.ok(shot.series.length > 50);
-  assert.deepEqual(Object.keys(shot.series[0]), ['t', 'p', 'f', 'temp', 'w', 'wf']);
+  assert.deepEqual(Object.keys(shot.series[0]), ['t', 'p', 'f', 'temp', 'w', 'wf', 'pg', 'fg', 'tg']);
+  // the goals the machine reports; 0 means that nothing is asked of that value in this step
+  assert.ok(shot.series.some((d) => d.pg > 0 && d.fg === null), 'a pressure step has a pressure goal only');
+  assert.ok(shot.series.every((d) => d.pg !== 0 && d.fg !== 0 && d.tg > 60));
   assert.ok(shot.series.some(d => d.wf > 1), 'weight flow from the scale is recorded');
   assert.equal(shot.series[0].wf, 0);
   assert.deepEqual(shot.phases.map(p => p.name), ['프리인퓨전', '압력 상승', '추출']);

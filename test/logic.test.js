@@ -220,6 +220,11 @@ test('reveal cuts the trace at a moment between two samples', () => {
   assert.deepEqual(L.reveal([], 3), []);
 });
 
+test('reveal carries the goals along, and does not invent one where a step has none', () => {
+  const s = [{ t: 0, p: 0, pg: 4, fg: null }, { t: 1, p: 4, pg: 6, fg: 2 }];
+  assert.deepEqual(L.reveal(s, 0.5)[1], { t: 0.5, p: 2, pg: 5, fg: null });
+});
+
 test('the background drifts quicker with flow', () => {
   assert.equal(L.driftRate(0, true), 1);
   assert.equal(L.driftRate(2, true), 2);
@@ -238,6 +243,13 @@ test('the left scale grows in steps of 2 when pressure or flow goes above it, so
   assert.equal(L.scaleTop([{ p: 3, f: 11, wf: 2 }]), 12);
   assert.equal(L.scaleTop([{ p: 12.6, f: 2, wf: 2 }]), 14);   // flow steps may push pressure a little past the 12 bar that can be asked for
   assert.equal(L.scaleTop([{ p: 3, f: 2, wf: 13 }]), 14);
+});
+
+test('goals are never cut off either: the scales make room for them', () => {
+  assert.equal(L.scaleTop([{ p: 3, f: 2, wf: 1, pg: 11, fg: null }]), 12);
+  assert.equal(L.scaleTop([{ p: 3, f: 2, wf: 1, pg: null, fg: 10.5 }]), 12);
+  assert.equal(L.tempScale([{ temp: 85, tg: 70 }]).min, 0);
+  assert.equal(L.tempScale([{ temp: 85, tg: null }]).min, 80);
 });
 
 test('a wild reading does not flatten the chart: the scale stops at 16', () => {

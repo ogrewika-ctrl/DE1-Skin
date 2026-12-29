@@ -578,6 +578,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     m.flow = snap.flow ?? 0;
     m.mixTemp = snap.mixTemperature ?? 0;
     m.groupTemp = snap.groupTemperature ?? 0;
+    // What the machine is asked for right now. It reports 0 for a value the step does not steer: that is no goal.
+    const goal = (v) => (v > 0 ? v : null);
     m.frame = snap.profileFrame ?? 0;
     const at = Date.parse(snap.timestamp) || Date.now();
 
@@ -593,7 +595,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       const t = (at - shotStart) / 1000;
       tracker.update(m.frame, t);
       state.shot.seconds = t;
-      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight, wf: state.scale.connected ? state.scale.weightFlow : null });
+      state.shot.series.push({ t, p: m.pressure, f: m.flow, temp: m.mixTemp, w: state.scale.weight, wf: state.scale.connected ? state.scale.weightFlow : null,
+        pg: goal(snap.targetPressure), fg: goal(snap.targetFlow), tg: goal(snap.targetGroupTemperature) });
       state.shot.phases = tracker.phases();
       state.shot.boundaries = tracker.boundaries();
     } else if (m.state !== 'espresso' && was === 'espresso') {

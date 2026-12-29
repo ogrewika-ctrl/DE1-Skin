@@ -157,7 +157,7 @@ export function timeTick(tSeconds) {
 // The machine can be asked for up to 12 bar and flow steps may push it a little further; 16 keeps a wild reading from flattening the chart.
 export function scaleTop(series) {
   let peak = 0;
-  for (const d of series) for (const v of [d.p, d.f, d.wf]) if (Number.isFinite(v) && v > peak) peak = v;
+  for (const d of series) for (const v of [d.p, d.f, d.wf, d.pg, d.fg]) if (Number.isFinite(v) && v > peak) peak = v;
   return Math.min(16, Math.max(10, Math.ceil(peak / 2) * 2));
 }
 
@@ -172,7 +172,7 @@ export function reveal(series, t) {
   if (b.t === t) return series.slice(0, i + 1);
   const k = (t - a.t) / (b.t - a.t);
   const mix = (key) => (typeof a[key] === 'number' && typeof b[key] === 'number' ? a[key] + (b[key] - a[key]) * k : a[key]);
-  return [...series.slice(0, i), { t, p: mix('p'), f: mix('f'), temp: mix('temp'), w: mix('w'), wf: mix('wf') }];
+  return [...series.slice(0, i), { ...Object.fromEntries(Object.keys(a).map((key) => [key, mix(key)])), t }];
 }
 
 // Flush, hot water and steam: where each lives in the workflow and what can be set.
@@ -259,7 +259,7 @@ export function tankFullMm(mm, percentNow) {
 
 // ---- temperature scale of the shot chart ----
 export function tempScale(series) {
-  const cool = series.some((d) => typeof d.temp === 'number' && d.temp < 80);
+  const cool = series.some((d) => [d.temp, d.tg].some((v) => typeof v === 'number' && v < 80));
   return { min: cool ? 0 : 80, max: 100 };
 }
 
