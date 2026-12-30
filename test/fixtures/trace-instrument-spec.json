@@ -1,0 +1,128 @@
+{
+  "usage": "Visual reference and offline tests only. Never load as machine settings.",
+  "canvas_px": [
+    1448,
+    1086
+  ],
+  "row_edges_y": [
+    0,
+    56,
+    146,
+    365,
+    838,
+    941,
+    1086
+  ],
+  "plot_xyxy": [
+    77,
+    380,
+    1418,
+    721
+  ],
+  "dial_centers": [
+    [
+      145,
+      255
+    ],
+    [
+      371,
+      255
+    ],
+    [
+      595,
+      255
+    ]
+  ],
+  "diameter": 180,
+  "angles": "clockwise from 12 o'clock",
+  "turbo_symbol": {
+    "static": true,
+    "span_x": [
+      412,
+      646
+    ],
+    "baseline_y": 124,
+    "max_height": 52,
+    "stroke_width": 2.5,
+    "heights_pct": [
+      3,
+      14,
+      22,
+      26,
+      29,
+      32,
+      37,
+      59,
+      83,
+      98,
+      100,
+      98,
+      96,
+      94,
+      92,
+      90,
+      89,
+      88,
+      87,
+      86,
+      85,
+      85
+    ]
+  },
+  "fixtures": [
+    {
+      "inputs": {
+        "bar": 7.7,
+        "ml_s": 2.1,
+        "seconds": 16.5,
+        "temp_c": 92.8,
+        "set_c": 93,
+        "grams": 19.6,
+        "target_g": 36
+      },
+      "expected": {
+        "pressure_deg": 38.25,
+        "flow_deg": -40.5,
+        "time_deg": 99,
+        "temp_fraction": 0.45,
+        "yield_fraction": 0.5444444444444445
+      }
+    },
+    {
+      "inputs": {
+        "bar": 0,
+        "ml_s": 0,
+        "seconds": 65.2,
+        "temp_c": 96,
+        "set_c": 96,
+        "grams": 37.2,
+        "target_g": 36
+      },
+      "expected": {
+        "pressure_deg": -135,
+        "flow_deg": -135,
+        "time_deg": 31.2,
+        "temp_fraction": 0.5,
+        "yield_fraction": 1
+      }
+    },
+    {
+      "inputs": {
+        "bar": 12,
+        "ml_s": 6,
+        "seconds": 60,
+        "temp_c": 95,
+        "set_c": 93,
+        "grams": 0,
+        "target_g": 0
+      },
+      "expected": {
+        "pressure_deg": 135,
+        "flow_deg": 135,
+        "time_deg": 0,
+        "temp_fraction": 1,
+        "yield_fraction": null
+      }
+    }
+  ]
+}

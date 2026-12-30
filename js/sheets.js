@@ -314,7 +314,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
       store.state.settingsUi ? item('설정 화면 열기', 'data-act="settings"') : ''}${
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
-      item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 DE1 Trace)', 'data-act="streamline"')}${
+      item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 Decent Trace – Instrument)', 'data-act="streamline"')}${
       store.state.charging === null ? '' : item(`태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`, 'data-act="charging"')}${
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${

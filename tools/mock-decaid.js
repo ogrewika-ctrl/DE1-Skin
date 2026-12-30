@@ -66,7 +66,7 @@ const merge = (base, patch) => {
   return base;
 };
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, seed = 'default', speed = 1, settingsPlugin = false, ghc = false, protect = false, scaleInReach = true, dyePlugin = true, peak = 9 } = {}) {
   const state = seedState(seed);

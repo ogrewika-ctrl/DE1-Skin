@@ -1,11 +1,11 @@
 /* What lies over the main screen: notices, dialogs, the profile editors, the keypad and the sleep screen. */
 /* ---- notice ---- */
-.notice { position: fixed; left: 50%; bottom: calc(var(--u) * 9); transform: translateX(-50%); max-width: 70vw; padding: calc(var(--u) * 1) calc(var(--u) * 1.8); border-radius: 99vw; background: rgba(38, 44, 48, .96); border: 1px solid var(--glass-edge); font-size: calc(var(--u) * 1.3); z-index: 30; }
+.notice { position: fixed; left: 50%; bottom: calc(var(--u) * 9); transform: translateX(-50%); max-width: 70vw; padding: calc(var(--u) * 1) calc(var(--u) * 1.8); border-radius: 99vw; background: rgba(40, 41, 42, .96); border: 1px solid var(--glass-edge); font-size: calc(var(--u) * 1.3); z-index: 30; }
 [hidden] { display: none !important; }
 
 /* ---- sheets (pickers, dialogs, menus) ---- */
 .sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; background: rgba(8, 10, 16, .45); padding: calc(var(--u) * 4); /* top-aligned: the on-screen keyboard covers the lower half */ }
-.panel { width: min(calc(var(--u) * 46), 100%); max-height: calc(100vh - var(--u) * 8); /* a fixed limit, so a long list scrolls inside the panel */ display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: #202529; border: 1px solid var(--glass-edge); /* plain, not blurred glass: a long list scrolls inside it */
+.panel { width: min(calc(var(--u) * 46), 100%); max-height: calc(100vh - var(--u) * 8); /* a fixed limit, so a long list scrolls inside the panel */ display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 2.4); background: #222324; border: 1px solid var(--glass-edge); /* plain, not blurred glass: a long list scrolls inside it */
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 calc(var(--u) * 2) calc(var(--u) * 5) rgba(0, 0, 0, .4); }
 .panel h2 { margin: 0; font-size: calc(var(--u) * 1.7); font-weight: 600; }
 .panel .list { display: flex; flex-direction: column; gap: calc(var(--u) * .6); overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }

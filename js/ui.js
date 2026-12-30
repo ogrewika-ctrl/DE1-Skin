@@ -1,12 +1,19 @@
 // Renders the store into the page and turns touches into store actions.
-import { profileTemperature, reveal, TOOLS, toolSummary, clockText, waterPercent, roastAge, scaleTop } from './logic.js';
+import { profileTemperature, reveal, TOOLS, clockText, waterPercent, roastAge, scaleTop } from './logic.js';
 import { goalKey } from './profile-edit.js';
-import { planTrack, traceAxis, goalTop, goalText, limitText, shotResult } from './trace.js';
-import { drawTrace } from './trace-chart.js';
+import { planTrack, traceAxis, goalTop, goalText, shotResult } from './trace.js';
+import {
+  dialAngle, timeAngle, PRESSURE_MAX, flowMax, tempGauge, setTemperature, TEMP_SPAN, yieldShare, yieldTicks, YIELD_TICKS,
+  symbolBars, SYMBOL_BARS, stateWords, toolWords, limitWords, ageWords,
+} from './instrument.js';
+import { gaugeFace, clockFace, needle, hub, tempFace, yieldFace } from './dial.js';
+import { drawShot } from './shot-chart.js';
 
 const HOLD_MS = 600;
 const REPEAT_DELAY_MS = 400;
 const REPEAT_EVERY_MS = 100;
+
+const STOP_WAIT_MS = 6000; // after this long without an answer the machine may be asked again
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const withUnit = (text, unit) => `${esc(text)}<em>${esc(unit)}</em>`;
@@ -57,18 +64,78 @@ export function mountUi(root, store, lines, handlers = {}) {
   const cache = new Map();
   const html = (node, value) => { if (cache.get(node) !== value) { cache.set(node, value); node.innerHTML = value; } };
   const txt = (node, value) => { if (cache.get(node) !== value) { cache.set(node, value); node.textContent = value; } };
-  const attr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
-  const off = (node, value) => { if (node.disabled !== value) node.disabled = value; };
-  const read = (id, label, value, note = '') => {
-    html($(id).querySelector('small'), `${label}${note ? `<i>${note}</i>` : ''}`);
-    html($(id).querySelector('.value'), value);
+  const attr = (node, name, value) => {
+    if (value === null) { if (node.hasAttribute(name)) node.removeAttribute(name); } else if (node.getAttribute(name) !== value) node.setAttribute(name, value);
   };
+  const off = (node, value) => { if (node.disabled !== value) node.disabled = value; };
 
   const lockable = ['profile', 'bean', 'grinder', 'dye', 'settings', 'tool-flush', 'tool-water', 'tool-steam'].map($)
     .concat([...$('set').querySelectorAll('.step button')]);
   const raf = globalThis.requestAnimationFrame ?? ((fn) => setTimeout(fn, 16));
   let chartKey = '';
   let wasRunning = false;
+  let stopAsked = 0; // when Stop was pressed; the shot has ended only once the machine says so
+
+  // ---- what never moves is built once ----
+  const part = (id, name) => $(id).querySelector(name);
+  part('r-pressure', '.face').innerHTML = gaugeFace('d1', PRESSURE_MAX);
+  part('r-time', '.face').innerHTML = clockFace('d3');
+  part('r-pressure', '.needle').innerHTML = needle('d1', 65, 3.4, 2.6);
+  part('r-flow', '.needle').innerHTML = needle('d2', 65, 3.4, 2.6);
+  part('r-time', '.needle').innerHTML = needle('d3', 76, 3, 1.8);
+  for (const [id, d] of [['r-pressure', 'd1'], ['r-flow', 'd2'], ['r-time', 'd3']]) part(id, '.hub').innerHTML = hub(d);
+  const unit = () => root.querySelector('.top').getBoundingClientRect().height / 56; // pixels to one unit of the design
+  const length = (id) => Math.round(part(id, '.ruler').clientWidth / unit()) || 600;
+  const degrees = (set) => (set === null ? '' : Array.from({ length: 2 * TEMP_SPAN + 1 }, (_, i) => `<span style="left:${100 * i / (2 * TEMP_SPAN)}%">${+(set - TEMP_SPAN + i).toFixed(1)}</span>`).join(''));
+
+  function readings(phase, result) {
+    const s = store.state;
+    const { shot } = s;
+    const c = s.workflow.context ?? {};
+    // before a shot the profile as it is set now, from its start on the one it was begun with
+    const steps = (phase === 'plan' ? s.workflow.profile?.steps : shot.plan?.steps) ?? [];
+    const now = result ?? (s.connected ? { p: s.machine.pressure, f: s.machine.flow, temp: s.machine.mixTemp } : {});
+    const dial = (id, value, max, unit) => {
+      const node = $(id);
+      const known = typeof value === 'number' && Number.isFinite(value);
+      attr(node, 'data-off', String(!known));
+      const deg = known ? dialAngle(value, max) : -135;
+      attr(node, 'data-deg', deg.toFixed(2));
+      part(id, '.needle').style.setProperty('--deg', `${deg.toFixed(2)}deg`);
+      txt(part(id, '.value'), `${fixed(value)} ${unit}`);
+      attr(part(id, '.value'), 'data-over', known && value > max ? 'high' : null);
+      txt(part(id, 'em'), result ? 'at end' : '');
+    };
+    const most = flowMax(steps);
+    html(part('r-flow', '.face'), gaugeFace('d2', most));
+    attr($('r-flow'), 'data-max', String(most));
+    dial('r-pressure', now.p, PRESSURE_MAX, 'bar');
+    dial('r-flow', now.f, most, 'mL/s');
+    attr($('r-time'), 'data-deg', timeAngle(shot.seconds).toFixed(2));
+    part('r-time', '.needle').style.setProperty('--deg', `${(6 * shot.seconds).toFixed(2)}deg`); // on past the full turn, never back through it
+    txt(part('r-time', '.value'), `${fixed(shot.seconds)} s`);
+
+    const set = setTemperature(steps, phase === 'plan' ? 0 : shot.boundaries.length);
+    const heat = tempGauge(now.temp, set);
+    html(part('r-temp', '.ruler'), tempFace(length('r-temp'), TEMP_SPAN) + degrees(set));
+    const pointer = part('r-temp', '.pointer');
+    pointer.hidden = heat.at === null;
+    pointer.style.setProperty('--at', String(heat.at ?? 0.5));
+    attr(pointer, 'data-over', heat.over);
+    html(part('r-temp', '.value'), `${result ? '<em>at end</em>' : ''}${fixed(now.temp)} °C`);
+
+    const goal = phase === 'plan' ? c.targetYield : shot.plan?.goal;
+    const weight = result ? result.weight : s.scale.connected ? s.scale.weight : null;
+    const share = yieldShare(weight, goal);
+    const { lit, tip } = yieldTicks(share);
+    html(part('r-weight', '.ruler'), yieldFace(length('r-weight'), YIELD_TICKS));
+    part('r-weight', '.ruler').querySelectorAll('rect').forEach((d, i) => attr(d, 'class', i === tip ? 'tip' : i < lit ? 'lit' : ''));
+    part('r-weight', '.ruler').style.visibility = goal > 0 ? '' : 'hidden'; // still measured
+    attr($('r-weight'), 'data-share', share === null ? '' : share.toFixed(4));
+    const ask = !result && !s.scale.connected;
+    html(part('r-weight', '.value'), `${ask ? '<span class="ask">Connect scale</span>' : result ? '<em>final</em>' : ''}${fixed(weight)}${goal > 0 ? ` / ${fixed(goal)}` : ''} g`);
+    for (const node of $('reads').querySelectorAll('[data-line]')) attr(node, 'aria-pressed', String(Boolean(lines.shown[node.dataset.line])));
+  }
 
   function render() {
     const s = store.state;
@@ -76,24 +143,25 @@ export function mountUi(root, store, lines, handlers = {}) {
     attr(el.app, 'data-ready', 'true');
     const c = s.workflow.context ?? {};
     const st = store.status();
+    const online = s.connected && s.apiUp;
     const espresso = s.machine.state === 'espresso';
     const { shot } = s;
     const phase = shot.running ? 'running' : shot.series.length ? 'done' : 'plan';
     if (shot.running && !wasRunning) handlers.onShotStart?.();
     wasRunning = shot.running;
+    if (!espresso) stopAsked = 0;
     attr(el.app, 'data-shot', phase === 'plan' ? 'none' : phase);
-    attr(el.app, 'data-start', s.ghc === false ? 'screen' : 'machine');
 
     // top row
-    txt(el.status.querySelector('b'), st.text.split(' · ')[0]); // the time has its own place
-    attr(el.status, 'data-tone', st.tone);
+    txt(el.status.querySelector('b'), stateWords({ connected: online, state: s.machine.state, substate: s.machine.substate, stopping: stopAsked > 0 }));
+    attr(el.status, 'data-tone', online && espresso ? 'shot' : st.tone);
     const facts = [];
-    if (s.connected) facts.push(`그룹 ${fixed(s.machine.groupTemp)}°C`);
-    if (s.simulated) facts.push('가상 기기');
+    if (s.connected && !espresso) facts.push(`Group ${fixed(s.machine.groupTemp)} °C`);
+    if (s.simulated) facts.push('Simulated machine');
     txt(el.status.querySelector('span'), facts.join(' · '));
     const tank = waterPercent(s.water, s.tankFull);
     $('water').hidden = tank === null;
-    if (tank !== null) { txt($('water').querySelector('b'), `${tank}%`); attr($('water'), 'data-low', String(tank <= 15)); attr($('water'), 'aria-label', `물탱크 ${tank}%`); }
+    if (tank !== null) { txt($('water').querySelector('b'), `${tank}%`); attr($('water'), 'data-low', String(tank <= 15)); attr($('water'), 'aria-label', `Water tank ${tank}%`); }
     off(el.power, !(s.connected && s.machine.state === 'idle')); // sleep is offered only when nothing is running
     const asleep = s.connected && st.sleeping;
     if (el.saver.hidden === asleep) { el.saver.hidden = !asleep; if (asleep) tick(); }
@@ -101,63 +169,65 @@ export function mountUi(root, store, lines, handlers = {}) {
     // what is brewed
     const title = s.workflow.profile?.title ?? '–';
     txt(el.profile.querySelector('b'), title);
-    attr(el.profile, 'data-long', String([...title].length > 18));
+    attr(el.profile, 'data-long', String([...title].length > 16));
+    const symbol = $('symbol');
+    const bars = symbolBars(s.workflow.profile);
+    symbol.toggleAttribute('hidden', !bars);
+    // the first bar begins at 2, the last at 234 of 238; all stand on one line, 52 high at most
+    html(symbol, bars ? `<defs><linearGradient id="copper" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="53"><stop offset="0" stop-color="#f6c5a1"/><stop offset=".45" stop-color="#ebb58d"/><stop offset="1" stop-color="#e9b189"/></linearGradient></defs><path fill="url(#copper)" d="${
+      bars.map((v, i) => { const h = Math.max(4, 52 * v / 100); /* the lowest still a bar, not a dot */ return `M${(0.75 + 234 * i / (SYMBOL_BARS - 1)).toFixed(2)} ${(53 - h).toFixed(2)}h2.5v${h.toFixed(2)}h-2.5z`; }).join('')}"/>` : '');
     const bean = s.beans.find((b) => b.id === s.beanId);
-    txt(el.bean.querySelector('span'), bean ? [bean.roaster, bean.roast].filter(Boolean).join(' · ') : '');
-    txt(el.bean.querySelector('b'), bean?.name ?? (s.beans.length ? '원두 고르기' : '+ 원두 추가'));
-    txt(el.bean.querySelector('em'), bean ? roastAge(bean.roastDate) : '');
+    txt(el.bean.querySelector('small'), bean?.roaster ?? '');
+    txt(el.bean.querySelector('b'), bean?.name ?? (s.beans.length ? 'Choose bean' : '+ Add bean'));
+    txt($('about').firstElementChild, bean ? [bean.roast, ageWords(roastAge(bean.roastDate))].filter(Boolean).join(' · ') : '');
 
     // settings
-    txt(el.grinder.querySelector('b'), c.grinderModel || '선택 안 함');
+    txt(el.grinder.querySelector('b'), c.grinderModel || 'None');
     const temp = profileTemperature(s.workflow.profile);
-    html($('temp').querySelector('.value'), temp === null ? '–' : withUnit(fixed(temp), '°C'));
-    txt($('grind').querySelector('.value'), c.grinderSetting ? String(c.grinderSetting) : '–');
-    html($('dose').querySelector('.value'), withUnit(fixed(c.targetDoseWeight ?? 0), 'g'));
-    html($('yield').querySelector('.value'), c.targetYield > 0 ? withUnit(fixed(c.targetYield), 'g') : '끔');
+    txt(part('temp', '.value'), temp === null ? '–' : `${fixed(temp)} °C`);
+    txt(part('grind', '.value'), c.grinderSetting ? String(c.grinderSetting) : '–');
+    txt(part('dose', '.value'), `${fixed(c.targetDoseWeight ?? 0)} g`);
+    txt(part('yield', '.value'), c.targetYield > 0 ? `${fixed(c.targetYield)} g` : 'Off');
     for (const node of lockable) off(node, espresso);
 
     // readings: live, or as they were when the shot ended
     const result = phase === 'done' ? shotResult(shot) : null;
-    const live = s.connected ? { p: s.machine.pressure, f: s.machine.flow, temp: s.machine.mixTemp } : {};
-    const now = result ?? live;
-    const ended = result ? '종료 시점' : '';
-    read('r-pressure', '압력', withUnit(fixed(now.p), 'bar'), ended);
-    read('r-flow', '유량', withUnit(fixed(now.f), 'mL/s'), ended);
-    read('r-temp', '온도', withUnit(fixed(now.temp), '°C'), ended);
-    const goal = phase === 'plan' ? c.targetYield : shot.plan?.goal;
-    const weight = result ? result.weight : s.scale.connected ? s.scale.weight : null;
-    const ask = !result && !s.scale.connected;
-    read('r-weight', result ? '최종 무게' : '무게', ask ? '저울 연결'
-      : goal > 0 ? `${fixed(weight)}<span class="goal">/ ${fixed(goal, goal % 1 ? 1 : 0)} g</span>` : withUnit(fixed(weight), 'g'));
-    $('r-weight').querySelector('.value').classList.toggle('ask', ask);
-    for (const node of $('reads').querySelectorAll('[data-line]')) attr(node, 'aria-pressed', String(Boolean(lines.shown[node.dataset.line])));
-    read('r-time', '시간', withUnit(fixed(shot.seconds), '초'));
+    readings(phase, result);
 
-    // over the graph
+    // under the graph
     const step = shot.plan?.steps?.[shot.boundaries.length];
     const began = shot.series.length > 0;
-    txt($('phase'), phase === 'plan' ? '프로파일 미리보기' : phase === 'done' ? (result.early ? '목표 전에 멈춤' : '추출 결과')
-      : began ? step?.name || `단계 ${shot.boundaries.length + 1}` : '추출 준비');
-    const fact = (label, value) => `<span>${label}<b>${value}</b></span>`;
-    html($('facts'), phase === 'done'
-      ? fact('비율', result.ratio === null ? '–' : `1 : ${result.ratio.toFixed(2)}`) + fact('최고 압력', `${fixed(result.peak)} bar`)
-        + (result.goal === null ? '' : fact('목표 대비', result.off === null ? '–' : `${signed(result.off)} g`))
-      : phase === 'running' && began && step ? fact(goalKey(step) === 'flow' ? '유량 목표' : '압력 목표', esc([goalText(step), limitText(step)].filter(Boolean).join(' · '))) : '');
-    html($('legend'), phase === 'plan' ? '<span>눈금 bar · mL/s</span><span><i></i>목표</span>' : '<span>눈금 bar · mL/s · g/s</span><span><i class="goal"></i>목표</span><span><i></i>실측</span>');
+    const fact = (value, label = '') => `<span>${label ? `<em>${label}</em> ` : ''}${value}</span>`;
+    if (phase === 'plan') {
+      const steps = s.workflow.profile?.steps ?? [];
+      txt($('phase'), 'Preview');
+      html($('facts'), steps.length ? fact(`${steps.length} step${steps.length > 1 ? 's' : ''}`) + fact(`up to ${Math.round(planTrack(steps).end)} s`) : '');
+    } else if (phase === 'done') {
+      txt($('phase'), result.off === null ? 'Ended' : result.early ? 'Stopped early' : 'Complete'); // without a weight or a goal nobody can say which
+      html($('facts'), (result.ratio === null ? '' : fact(`1 : ${result.ratio.toFixed(2)}`)) + fact(`${fixed(result.peak)} bar`, 'Peak')
+        + (result.off === null ? '' : fact(`${signed(result.off)} g`, 'Off target')));
+    } else {
+      txt($('phase'), began ? step?.name || `Step ${shot.boundaries.length + 1}` : 'Preparing');
+      html($('facts'), began && step ? fact(`Target ${esc([goalText(step), limitWords(step)].filter(Boolean).join(' · '))}`) + fact(`${fixed(Math.max(0, shot.seconds - (shot.boundaries.at(-1) ?? 0)))} s`, 'Step') : '');
+    }
+    const units = [...new Set([lines.shown.pressure && 'bar', lines.shown.flow && 'mL/s', lines.shown.weight && 'g/s'].filter(Boolean))].join(' · ');
+    html($('legend'), `${phase !== 'running' || lines.shown.weight ? `<em>${units}</em>` : ''}${phase === 'plan' ? '' : '<span>Actual<i></i></span>'}<span>Target<i class="goal"></i></span>`);
     $('reset').hidden = phase !== 'done';
 
-    // actions
-    el.go.hidden = s.ghc !== false;
-    txt(el.go, espresso ? '정지' : '추출 시작');
-    attr(el.go, 'data-running', String(espresso));
-    off(el.go, !(espresso || st.canStart));
-    // flush, hot water, steam: a tap opens its settings; while it runs the same button stops it
+    // actions. One place: Stop for whatever is running, else Start where the screen may start
+    const running = Object.entries(TOOLS).find(([, tool]) => online && s.machine.state === tool.state)?.[0];
+    const stops = online && (espresso || Boolean(running));
+    el.go.hidden = !(stops || s.ghc === false);
+    attr(el.go, 'data-stop', String(stops));
+    txt(el.go.querySelector('b'), stops ? (stopAsked ? 'STOPPING' : 'STOP') : 'START');
+    off(el.go, stops ? stopAsked > 0 : !st.canStart);
+    $('hint').hidden = !el.go.hidden || !(online && s.machine.state === 'idle');
+    txt($('hint'), 'Start at the group head');
+    // flush, hot water, steam: a tap opens its settings; while it runs the same button stops it too
     for (const [kind, tool] of Object.entries(TOOLS)) {
       const btn = $(`tool-${kind}`);
-      const on = s.machine.state === tool.state;
-      txt(btn.querySelector('b'), on ? '정지' : tool.title);
-      txt(btn.querySelector('small'), toolSummary(kind, s.workflow[tool.key]));
-      attr(btn, 'data-running', String(on));
+      txt(btn.querySelector('small'), toolWords(kind, s.workflow[tool.key]));
+      attr(btn, 'data-running', String(kind === running));
     }
 
     // notice
@@ -166,7 +236,7 @@ export function mountUi(root, store, lines, handlers = {}) {
 
     // chart: redraw only when its inputs changed
     const steps = phase === 'plan' ? JSON.stringify(s.workflow.profile?.steps ?? []) : '';
-    const key = `${phase}|${steps}|${shot.series.length}|${shot.boundaries.length}|${el.chart.clientWidth}x${el.chart.clientHeight}|${JSON.stringify(lines.shown)}`;
+    const key = `${phase}|${steps}|${shot.series.length}|${shot.boundaries.length}|${el.chart.clientWidth}x${el.chart.clientHeight}|${JSON.stringify(lines.shown)}|${fonts}`;
     if (key !== chartKey) {
       chartKey = key;
       if (shot.series.length !== shownCount) { shownCount = shot.series.length; arrivedAt = clock(); }
@@ -201,7 +271,7 @@ export function mountUi(root, store, lines, handlers = {}) {
     attr(el.chart, 'data-axis', axis.toFixed(1));
     attr(el.chart, 'data-top', String(top));
     attr(el.chart, 'data-steps', String(track.segments.length));
-    drawTrace(el.chart, { track, phase, axis, top, series: shown, now, shown: lines.shown });
+    drawShot(el.chart, { track, phase, axis, top, series: shown, now, shown: lines.shown, k: unit() });
   }
   function glide() {
     if (gliding) return;
@@ -213,6 +283,10 @@ export function mountUi(root, store, lines, handlers = {}) {
     };
     raf(next);
   }
+
+  // the graph is a drawing: it has to be drawn again once the letters have loaded
+  let fonts = 0;
+  document.fonts?.ready.then(() => { fonts++; schedule(); });
 
   let queued = false;
   const schedule = () => {
@@ -262,7 +336,18 @@ export function mountUi(root, store, lines, handlers = {}) {
     } });
   }
   press($('reset'), { tap: () => store.clearShot() });
-  press(el.go, { tap: () => (store.state.machine.state === 'espresso' ? store.stop() : store.start()) });
+  press(el.go, { tap: async () => {
+    const { machine } = store.state;
+    if (machine.state !== 'espresso') {
+      const kind = Object.keys(TOOLS).find((k) => TOOLS[k].state === machine.state);
+      return kind ? store.runTool(kind) : store.start();
+    }
+    if (stopAsked) return;
+    const asked = stopAsked = Date.now();
+    schedule();
+    const again = () => { if (stopAsked === asked) { stopAsked = 0; schedule(); } };
+    if (await store.stop()) setTimeout(again, STOP_WAIT_MS); else again();
+  } });
   for (const [kind, tool] of Object.entries(TOOLS)) {
     press($(`tool-${kind}`), { tap: () => (store.state.machine.state === tool.state ? store.runTool(kind) : handlers.onTool?.(kind)) });
   }

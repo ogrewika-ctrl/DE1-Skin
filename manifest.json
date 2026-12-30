@@ -1,7 +1,7 @@
 {
-  "id": "de1-trace",
-  "name": "DE1 Trace",
-  "description": "목표와 실측을 겹쳐 보는 개인용 에스프레소 스킨",
+  "id": "decent-trace-instrument",
+  "name": "Decent Trace – Instrument",
+  "description": "계기판으로 순간을, 큰 그래프로 경과를 읽는 개인용 에스프레소 스킨",
   "version": "0.1.0",
   "author": "ogrewika-ctrl",
   "repository": "https://github.com/ogrewika-ctrl/DE1-Skin"

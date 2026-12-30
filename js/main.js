@@ -8,7 +8,7 @@ import { copyTitle } from './profile-edit.js';
 import { createNumpad } from './numpad.js';
 import { dyeUrl } from './logic.js';
 
-const SKIN_NAME = 'DE1 Trace';
+const SKIN_NAME = 'Decent Trace Instrument';
 const params = new URLSearchParams(location.search);
 // `apiPort` exists for development against the mock; Decaid always serves its API on 8080.
 const api = createApi({ port: Number(params.get('apiPort')) || 8080 });
@@ -37,9 +37,9 @@ const openDye = () => {
 const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
 
 // Which readings are drawn in the graph. Remembered on this device only.
-const LINES_KEY = 'de1-trace-lines';
+const LINES_KEY = 'decent-trace-instrument-lines';
 const lines = {
-  shown: { pressure: true, flow: true, temp: true, weight: true },
+  shown: { pressure: true, flow: true, temp: false, weight: false },
   toggle(name) {
     this.shown[name] = !this.shown[name];
     try { localStorage.setItem(LINES_KEY, JSON.stringify(this.shown)); } catch { /* private mode: not remembered */ }
@@ -48,7 +48,7 @@ const lines = {
 try {
   const saved = JSON.parse(localStorage.getItem(LINES_KEY));
   for (const name of Object.keys(lines.shown)) if (typeof saved?.[name] === 'boolean') lines.shown[name] = saved[name];
-} catch { /* keep all */ }
+} catch { /* keep the two */ }
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
@@ -92,7 +92,7 @@ async function boot() {
   try {
     await store.load();
   } catch {
-    root.querySelector('#status b').textContent = 'Decaid에 연결하지 못했습니다';
+    root.querySelector('#status b').textContent = 'Cannot reach Decaid';
     root.querySelector('#status').dataset.tone = 'off';
     setTimeout(boot, 3000);
   }

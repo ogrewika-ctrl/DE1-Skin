@@ -1,5 +1,5 @@
 {
-  "name": "de1-trace",
+  "name": "decent-trace-instrument",
   "private": true,
   "type": "module",
   "scripts": {
