@@ -56,3 +56,22 @@ export function goalTop(track) {
   const peak = Math.max(0, ...track.segments.flatMap((s) => s.line.map(([, v]) => v)));
   return Math.min(16, Math.max(10, Math.ceil(peak / 2) * 2));
 }
+
+// ---- the goals in numbers ----
+const UNIT = { pressure: 'bar', flow: 'mL/s' };
+export const short = (v) => String(Number(number(v).toFixed(1)));
+export const goalText = (step) => (step ? `${short(step[goalKey(step)])} ${UNIT[goalKey(step)]}` : '');
+// What is asked for at this moment: the point the dashed lines have reached. Only what the running step steers is in it.
+export function goalsAt(track, now) {
+  const seg = track.segments.findLast((s) => s.t0 <= now);
+  if (!seg) return {};
+  const out = {};
+  if (seg.key) {
+    const { line } = seg;
+    const i = Math.max(1, line.findIndex(([t]) => t >= now));
+    const [[ta, a], [tb, b]] = [line[i - 1], line[i]];
+    out[seg.key] = tb > ta ? a + (b - a) * Math.min(1, Math.max(0, (now - ta) / (tb - ta))) : b;
+  }
+  if (seg.temp) out.temp = seg.temp;
+  return out;
+}

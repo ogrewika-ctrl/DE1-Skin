@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planTrack, traceAxis, axisTick, goalTop } from '../js/trace.js';
+import { planTrack, traceAxis, axisTick, goalTop, goalText, goalsAt } from '../js/trace.js';
 
 const steps = [
   { name: '프리인퓨전', pump: 'flow', flow: 4, seconds: 5, temperature: 93, transition: 'fast' },
@@ -53,4 +53,19 @@ test('the axis holds the goals ahead, then grows so that the trace is never cut 
 test('the scale makes room for goals above 10', () => {
   assert.equal(goalTop(planTrack(steps)), 10);
   assert.equal(goalTop(planTrack([{ pump: 'pressure', pressure: 10.5, seconds: 5 }])), 12);
+});
+
+test('the goal of a step in words', () => {
+  assert.equal(goalText(steps[0]), '4 mL/s');
+  assert.equal(goalText({ pump: 'pressure', pressure: 8.449999 }), '8.4 bar');
+  assert.equal(goalText(undefined), '', 'a step that is not known has no goal');
+});
+
+test('the goals of this moment are those of the running step, on a ramp the point reached', () => {
+  const at = (boundaries, now) => goalsAt(planTrack(steps, { phase: 'running', boundaries, now }), now);
+  assert.deepEqual(at([], 0), { flow: 4, temp: 93 });
+  assert.deepEqual(at([3.2], 3.2), { pressure: 9, temp: 93 }, 'at the change the new step counts');
+  assert.deepEqual(at([5, 8], 18), { pressure: 7.5, temp: 92 });
+  assert.deepEqual(at([5, 8], 31), { pressure: 6, temp: 92 }, 'past its time a step holds its goal');
+  assert.deepEqual(goalsAt(planTrack([]), 0), {});
 });

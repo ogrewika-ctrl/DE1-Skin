@@ -297,17 +297,27 @@ await scenario('the chart shows the profile until a shot is pulled, and the goal
   await expectText(page, '#status b', '준비됨');
   assert.equal(await page.getAttribute('#chart', 'data-mode'), 'preview');
   await expectText(page, '#r-weight .goal', '/ 36 g');
+  assert.deepEqual(await page.locator('#phases .ph .aim').allTextContents(), ['4 mL/s', '9 bar', '6 bar']);
+  assert.equal(await page.locator('#r-pressure .goal').count(), 0, 'nothing is asked of the machine yet');
   const sizes = await page.evaluate(() => [getComputedStyle(document.querySelector('#r-weight .goal')).fontSize, getComputedStyle(document.querySelector('#r-weight .value')).fontSize].map(parseFloat));
   assert.ok(sizes[0] >= sizes[1] * 0.7, `goal ${sizes[0]}px should be close to the weight ${sizes[1]}px`);
   await page.screenshot({ path: path.join(out, 'idle.png') });
   await page.click('#go');
   await expectText(page, '#go', '정지');
   await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
+  // the goal in numbers, beside the reading it belongs to: the first step steers the flow, the later ones the pressure
+  await expectText(page, '#r-flow .goal', '/ 4 mL/s');
+  assert.equal(await page.locator('#r-pressure .goal').count(), 0);
+  await expectText(page, '#r-temp .goal', '/ 93 °C');
   // the goals of the whole profile (28 s) lie ready ahead of the trace; a finished shot fills the width
   assert.equal(await page.getAttribute('#chart', 'data-axis'), '28.0');
-  await until(async () => parseFloat(await text(page, '#r-time .value')) > 1, 'the shot runs');
+  await until(async () => (await page.locator('#r-pressure .goal').count()) === 1, 'a pressure step runs', 8000);
+  await expectText(page, '#r-pressure .goal', /^\/ [69] bar$/);
+  assert.equal(await page.locator('#r-flow .goal').count(), 0);
   await page.click('#go');
   await until(async () => Number(await page.getAttribute('#chart', 'data-axis')) < 28, 'the finished shot fills the width');
+  await until(async () => (await page.locator('#r-pressure .goal, #r-flow .goal, #r-temp .goal').count()) === 0, 'the goals beside the readings end with the shot');
+  assert.equal(await page.locator('#phases .ph .aim').count(), 3, 'the steps keep theirs');
 });
 
 await scenario('the glass look can be changed and is remembered', {}, async ({ page }) => {
@@ -620,6 +630,20 @@ await scenario('a profile with many steps still fits the screen', {}, async ({ p
   for (const sel of ['#go', '#r-weight', '.chart', '#phases', '#settings']) {
     const box = await page.locator(sel).boundingBox();
     assert.ok(box.x + box.width <= width, `${sel} ends at ${Math.round(box.x + box.width)} on a ${width} wide screen`);
+  }
+  // the numbers stay inside their own places, also on a small tablet
+  await page.click('#go');
+  await until(async () => (await page.locator('#r-flow .goal').count()) === 1, 'the shot runs', 8000);
+  for (const [w, h] of [[1024, 768], [1280, 800], [1366, 1024]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const over = await page.evaluate(() => {
+      const right = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().right; };
+      return [['.read', '.value'], ['.ph', '.aim'], ['.ph', 'b']].flatMap(([place, part]) => [...document.querySelectorAll(place)]
+        .filter((n) => !n.hidden && right(n.querySelector(part)) > n.getBoundingClientRect().right + 1).map((n) => `${place} ${n.textContent}`));
+    });
+    assert.deepEqual(over, [], `at ${w}x${h}`);
+    const tops = await page.locator('#phases .ph .aim').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().top));
+    assert.ok(Math.max(...tops) - Math.min(...tops) < 1, `the goals stand on one line at ${w}x${h}: ${tops}`);
   }
 });
 

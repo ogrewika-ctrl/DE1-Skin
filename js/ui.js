@@ -1,7 +1,7 @@
 // Renders the store into the page and turns touches into store actions.
 import { profileTemperature, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, beanRow, scaleTop } from './logic.js';
 import { drawChart } from './chart.js';
-import { planTrack, traceAxis, axisTick, goalTop } from './trace.js';
+import { planTrack, traceAxis, axisTick, goalTop, goalText, goalsAt, short } from './trace.js';
 
 const HOLD_MS = 600;
 const REPEAT_DELAY_MS = 400;
@@ -106,10 +106,13 @@ export function mountUi(root, store, handlers = {}) {
     html($('dose').querySelector('.value'), withUnit(fixed(c.targetDoseWeight ?? 0), 'g'));
     html($('yield').querySelector('.value'), c.targetYield > 0 ? withUnit(fixed(c.targetYield), 'g') : '끔');
 
-    // readouts
-    html($('r-pressure').querySelector('.value'), withUnit(fixed(s.machine.pressure), 'bar'));
-    html($('r-flow').querySelector('.value'), withUnit(fixed(s.machine.flow), 'mL/s'));
-    html($('r-temp').querySelector('.value'), withUnit(fixed(s.machine.mixTemp), '°C'));
+    // readouts; while a shot runs, what the running step asks for stands beside the reading
+    const { shot } = s;
+    const goals = shot.running && shot.series.length ? goalsAt(planTrack(shot.plan, { phase: 'running', boundaries: shot.boundaries, now: shot.seconds }), shot.seconds) : {};
+    const reading = (value, goal, unit) => (goal === undefined ? withUnit(fixed(value), unit) : `${fixed(value)}<span class="goal">/ ${short(goal)} ${unit}</span>`);
+    html($('r-pressure').querySelector('.value'), reading(s.machine.pressure, goals.pressure, 'bar'));
+    html($('r-flow').querySelector('.value'), reading(s.machine.flow, goals.flow, 'mL/s'));
+    html($('r-temp').querySelector('.value'), reading(s.machine.mixTemp, goals.temp, '°C'));
     html($('r-weight').querySelector('.value'), !s.scale.connected ? '저울 연결'
       : c.targetYield > 0 ? `${fixed(s.scale.weight)}<span class="goal">/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g</span>`
         : withUnit(fixed(s.scale.weight), 'g'));
@@ -124,12 +127,13 @@ export function mountUi(root, store, handlers = {}) {
     attr($('r-bar').firstElementChild, 'style', `transform:scaleX(${goalShare(s.scale.weight, c.targetYield).toFixed(3)})`);
 
     // phases
+    const steps = (shot.phases.length ? shot.plan : s.workflow.profile?.steps) ?? [];
     const phases = s.shot.phases.length
       ? s.shot.phases
       : (s.workflow.profile?.steps ?? []).map((step, i) => ({ name: step.name || `단계 ${i + 1}`, seconds: 0, status: 'todo' }));
     attr(el.phases, 'data-many', String(phases.length > 5)); // many steps: the name sits above its time so both stay readable
-    html(el.phases, phases.map((p) =>
-      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><b>${p.status === 'todo' ? '' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
+    html(el.phases, phases.map((p, i) =>
+      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><span class="aim">${goalText(steps[i])}</span><b>${p.status === 'todo' ? '&nbsp;' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
 
     // actions
     txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));

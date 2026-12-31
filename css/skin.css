@@ -122,14 +122,16 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 
 /* the steps of the profile: one thin line each, lit as the shot reaches it */
 .phases { min-width: 0; display: flex; gap: calc(var(--u) * .5); min-height: calc(var(--u) * 2.9); }
-.ph { flex: 1 1 0; min-width: 0; border-top: 3px solid rgba(255, 255, 255, .16); padding: calc(var(--u) * .5) calc(var(--u) * .2) 0; display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * .6); color: var(--dim); }
+.ph { flex: 1 1 0; min-width: 0; border-top: 3px solid rgba(255, 255, 255, .16); padding: calc(var(--u) * .5) calc(var(--u) * .2) 0; display: flex; align-items: baseline; gap: calc(var(--u) * .6); color: var(--dim); }
 .ph small { color: inherit; font-size: calc(var(--u) * 1.1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph b { font-size: calc(var(--u) * 1.3); white-space: nowrap; }
+.ph .aim { flex: none; font-size: calc(var(--u) * 1.1); color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph b { margin-left: auto; font-size: calc(var(--u) * 1.3); white-space: nowrap; }
 .ph.done { color: var(--fg); border-top-color: rgba(255, 255, 255, .5); }
 .ph.now { color: var(--fg); border-top-color: #fff; }
-.phases[data-many="true"] .ph { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; min-height: calc(var(--u) * 3.6); }
-.phases[data-many="true"] .ph small { max-width: 100%; font-size: calc(var(--u) * 1); }
-.phases[data-many="true"] .ph b { font-size: calc(var(--u) * 1.2); min-height: 1.2em; }
+.phases[data-many="true"] .ph { flex-wrap: wrap; align-content: flex-start; gap: 0 calc(var(--u) * .4); min-height: calc(var(--u) * 3.6); }
+.phases[data-many="true"] .ph small { flex: 1 0 100%; max-width: 100%; font-size: calc(var(--u) * 1); }
+.phases[data-many="true"] .ph .aim { font-size: calc(var(--u) * 1); }
+.phases[data-many="true"] .ph b { font-size: calc(var(--u) * 1.15); min-height: 1.2em; }
 
 /* ---- a shot ----
    Time and weight come forward for as long as there is a shot to look at. While it runs, what is of no use then steps
@@ -413,6 +415,7 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 
 /* the goal after the measured weight: nearly as large as the weight itself */
 .read .goal { margin-left: calc(var(--u) * .5); font-size: .8em; font-weight: 400; color: var(--dim); }
+:is(#r-pressure, #r-flow, #r-temp) .goal { margin-left: calc(var(--u) * .4); font-size: .55em; }
 
 /* ---- glass looks, chosen in the settings menu. "soft" is the plain look above. ----
    Each look only changes how the panels catch light; sizes and layout stay the same. */
