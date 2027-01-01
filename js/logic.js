@@ -256,6 +256,10 @@ export function tankFullMm(mm, percentNow) {
   return Math.round(mm * 1000 / pct) / 10;
 }
 
+// The levels the user may choose for the machine's own "refill" warning. The floor keeps some water in the tank.
+export const REFILL_MM = [3, 40];
+export const refillText = (refill, now) => `물 부족 기준: ${refill === null ? '확인 안 됨' : `${Math.round(refill * 10) / 10} mm`} (지금 수위 ${Math.round(now)} mm)`;
+
 
 // ---- temperature scale of the shot chart ----
 export function tempScale(series) {
