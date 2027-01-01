@@ -63,7 +63,7 @@ export function createProfileEditor(root, store, pad) {
         ${knob('target_volume', '부피에서 정지', ICON.volume, E.limitText(draft, 'target_volume'))}
         ${knob('target_volume_count_start', '부피 세기 시작', ICON.count, E.limitText(draft, 'target_volume_count_start'))}
         ${knob('tank_temperature', '물탱크 온도', ICON.tank, E.limitText(draft, 'tank_temperature'))}
-      </div><p class="hint">무게에서 정지는 프로파일에 적힌 기본값입니다. 메인 화면의 추출무게가 실제 정지 무게로 쓰입니다.</p></section>`;
+      </div><p class="hint">무게에서 정지를 바꿔 저장하면 메인 화면의 추출무게도 그 값이 됩니다. 실제로는 메인 화면의 추출무게에서 멈춥니다.</p></section>`;
     }
     const s = step();
     const flow = s.pump === 'flow';

@@ -14,7 +14,7 @@ const MORE = icon('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
 const HIDE = icon('<path d="M10 5.200A9.600 9.600 0 0 1 12 5c5 0 8.500 4.500 9.500 7a13 13 0 0 1-2.600 3.700M6.500 6.700A13.500 13.500 0 0 0 2.500 12c1 2.500 4.500 7 9.500 7a9.600 9.600 0 0 0 5-1.500"/><path d="M4 4l16 16"/>');
 const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, onEditProfile, onAutoCal, pad }) {
+export function createSheets(sheet, store, { onSettings, onApp, onEditProfile, onAutoCal, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -244,7 +244,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       <div class="grid2"><label>로스터리<input id="bean-roaster" type="text" autocomplete="off" value="${esc(bean?.roaster)}"></label>
       <label>원두명<input id="bean-name" type="text" autocomplete="off" value="${esc(bean?.name)}"></label>
       <label>배전도<select id="bean-roast"><option value="">선택 안 함</option>${
-        ROAST_LEVELS.map((r) => `<option${r === bean?.roast ? ' selected' : ''}>${r}</option>`).join('')
+        [...ROAST_LEVELS, ...(bean?.roast && !ROAST_LEVELS.includes(bean.roast) ? [bean.roast] : [])].map((r) => `<option${r === bean?.roast ? ' selected' : ''}>${esc(r)}</option>`).join('')
       }</select></label>
       <label>로스팅 날짜<input id="bean-date" type="date" value="${esc(bean?.roastDate ?? '')}"></label>
       <label>산지<input id="bean-country" type="text" autocomplete="off" placeholder="예: 에티오피아" value="${esc(bean?.country)}"></label>
@@ -307,8 +307,6 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  const OUTSIDE = '이 기능은 Decaid 앱 안에서만 됩니다.';
-
   // `intro` explains why the menu opened (for example from the Visualizer chip).
   function settingsMenu(intro = '') {
     const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
@@ -320,7 +318,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
       item('유량 보정 (지난 추출 그래프로 맞추기 · GFC)', 'data-act="flowcal"')}${
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
-      store.state.water === null ? '' : item(refillText(store.state.refill, store.state.water), 'data-act="refill"')}</div><p class="hint" id="menu-note"></p>`);
+      store.state.water === null ? '' : item(refillText(store.state.refill, store.state.water), 'data-act="refill"')}</div>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
@@ -348,9 +346,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
         });
       }
       if (act === 'scale') { close(); store.connectScale(); return; }
-      if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
-        panel.querySelector('#menu-note').textContent = OUTSIDE;
-      }
+      if (act === 'dashboard' || act === 'streamline') { close(); onApp(act); }
     });
   }
 
@@ -371,6 +367,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
     panel.querySelector('#viz-save').addEventListener('click', async () => {
       const res = await store.saveVisualizer({ auto, username: panel.querySelector('#viz-user').value, password: panel.querySelector('#viz-pass').value });
+      if (!panel.isConnected) { if (!res.ok) store.say(res.error); return; } // something else is open by now
       if (res.ok) return close();
       const note = panel.querySelector('#viz-note');
       if (note) note.textContent = res.error;
@@ -394,14 +391,15 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       <div class="row">${ghc ? '' : '<button type="button" class="btn" id="tool-run">지금 시작</button>'}<button type="button" class="btn primary" data-act="cancel">닫기</button></div>`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
     panel.querySelector('#tool-run')?.addEventListener('click', () => { close(); store.runTool(kind); });
-    panel.querySelector('#tool-heater')?.addEventListener('click', async () => { await store.toggleSteam(); toolPanel(kind); });
+    panel.querySelector('#tool-heater')?.addEventListener('click', async () => { await store.toggleSteam(); if (panel.isConnected) toolPanel(kind); });
     for (const f of tool.fields) {
       panel.querySelector(`#tool-${f.id}`).addEventListener('click', () => pad.open({
         title: `${tool.title} ${f.label} (${f.unit.trim()})`, hint: `${f.min}–${f.max}`, step: f.step, decimal: f.digits > 0,
         value: kind === 'steam' && f.id === 'targetTemperature' && !heater ? '150' : Number(data[f.id] ?? 0).toFixed(f.digits),
         onSave: async (v) => {
-          if (!(await store.setTool(kind, f.id, v))) return `${f.min}–${f.max} 사이로 입력해 주세요.`;
-          toolPanel(kind); // show the saved values
+          const saved = await store.setTool(kind, f.id, v);
+          if (!saved) return saved === false ? `${f.min}–${f.max} 사이로 입력해 주세요.` : '저장하지 못했습니다. 잠시 뒤 다시 해 주세요.';
+          if (panel.isConnected) toolPanel(kind); // show the saved values
           return true;
         },
       }));
@@ -410,7 +408,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
 
   const grinderStep = (s) => s.grinders.find((g) => g.id === s.workflow.context?.grinderId)?.step ?? 0.5;
   const FIELDS = {
-    temp: { title: '온도 (°C)', error: '0–105 사이의 숫자를 입력해 주세요.', hint: '0–105 사이의 숫자', step: () => 0.5, read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
+    temp: { title: '온도 (°C)', error: '모든 단계가 0–105°C 안에 들어야 합니다.', hint: '0–105 사이의 숫자', step: () => 0.5, read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
     grind: { title: '분쇄도', error: '값을 입력해 주세요.', hint: '그라인더 눈금 그대로', step: grinderStep, read: (s) => s.workflow.context?.grinderSetting ?? '' },
     dose: { title: '원두량 (g)', error: '0–100 사이의 숫자를 입력해 주세요.', hint: '0–100 사이의 숫자', step: () => 0.1, read: (s) => (s.workflow.context?.targetDoseWeight ?? 0).toFixed(1) },
     yield: { title: '추출무게 (g)', error: '숫자를 입력해 주세요.', hint: '숫자. 0이면 저울 자동 정지를 끕니다', step: () => 0.5, read: (s) => (s.workflow.context?.targetYield ?? 0).toFixed(1) },
