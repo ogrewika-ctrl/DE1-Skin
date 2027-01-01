@@ -1,5 +1,5 @@
 // The smaller charts: past shots in the flow calibration, and the goals of a profile in the picker and the editors.
-import { INK, GRID, TEXT, FONT } from './palette.js';
+import { INK, GRID, BAND, TEXT, FONT } from './palette.js';
 
 function start(canvas) {
   const ratio = globalThis.devicePixelRatio || 1;
@@ -26,7 +26,7 @@ export function drawChart(canvas, { series, axisMax, tick = 5, top: TOP = 10, ba
   const x = (t) => left + (w - left - right) * (t / axisMax);
   const y = (v) => h - bottom - (h - top - bottom) * (Math.min(TOP, Math.max(0, v)) / TOP);
 
-  ctx.fillStyle = 'rgba(255,255,255,.07)';
+  ctx.fillStyle = BAND;
   for (const [from, to] of bands) ctx.fillRect(x(from), top, x(to) - x(from), h - top - bottom);
 
   ctx.font = `${font}px ${FONT}`;
@@ -76,7 +76,7 @@ export function drawPreview(canvas, view, selected = -1) {
   // the selected step, lightly marked
   const seg = view.temperature.find((s) => s.i === selected);
   if (seg) {
-    ctx.fillStyle = 'rgba(255,255,255,.07)';
+    ctx.fillStyle = BAND;
     ctx.fillRect(x(seg.t0), top, x(seg.t1) - x(seg.t0), h - top - bottom);
   }
 

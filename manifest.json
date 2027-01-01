@@ -1,7 +1,7 @@
 {
-  "id": "decent-trace-instrument",
-  "name": "Decent Trace – Instrument",
-  "description": "계기판으로 순간을, 큰 그래프로 경과를 읽는 개인용 에스프레소 스킨",
+  "id": "de1-trace-light",
+  "name": "DE1 Trace Light",
+  "description": "밝은 바탕에 큰 그래프 하나로 추출을 읽고, 최근에 쓴 조합을 한 번에 불러오는 개인용 에스프레소 스킨",
   "version": "0.1.0",
   "author": "ogrewika-ctrl",
   "repository": "https://github.com/ogrewika-ctrl/DE1-Skin"

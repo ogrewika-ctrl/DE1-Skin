@@ -83,7 +83,7 @@ export async function openFlowCal(open, store, { pad, close, onAuto }) {
     $('fc-match').textContent = match ? ((usable() ? null : THEN[match.state]) ?? VERDICT[match.state])(match) : busy ? '…'
       : !shots.length ? (message ? '불러오지 못했어요' : '비교할 추출이 없어요') : !shot ? '불러오지 못했어요' : '무게 기록이 없어요';
     $('fc-match').dataset.state = match?.state ?? '';
-    $('fc-means').textContent = match ? MEANS[match.state] ?? `밝은 구간 평균: 유량 ${match.flow.toFixed(2)} · 저울 ${match.weight.toFixed(2)}` : '';
+    $('fc-means').textContent = match ? MEANS[match.state] ?? `짙은 구간 평균: 유량 ${match.flow.toFixed(2)} · 저울 ${match.weight.toFixed(2)}` : '';
     const last = series.at(-1)?.t ?? 0;
     drawChart($('fc-graph'), { series, axisMax: axisMax(last), tick: timeTick(last), top: scaleTop(shot?.series ?? []), bands: match?.bands ?? [] });
   }

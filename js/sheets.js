@@ -14,7 +14,7 @@ const MORE = icon('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
 const HIDE = icon('<path d="M10 5.200A9.600 9.600 0 0 1 12 5c5 0 8.500 4.500 9.500 7a13 13 0 0 1-2.600 3.700M6.500 6.700A13.500 13.500 0 0 0 2.500 12c1 2.500 4.500 7 9.500 7a9.600 9.600 0 0 0 5-1.500"/><path d="M4 4l16 16"/>');
 const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, onEditProfile, onAutoCal, pad }) {
+export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, onEditProfile, onAutoCal, pad, lines }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -307,6 +307,19 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
+  // Which readings the graph shows.
+  const LINES = [['pressure', '압력'], ['flow', '유량'], ['temp', '온도'], ['weight', '무게가 느는 속도 (g/s)']];
+  function linesMenu() {
+    const panel = open(`<h2>그래프에 그릴 선</h2><div class="list">${LINES.map(([id, name]) => `<button type="button" class="item field line" data-line="${id}"><span><i class="k-${id}"></i>${name}</span><span class="switch"><i></i></span></button>`).join('')}</div><div class="row"><button type="button" class="btn primary" data-act="cancel">닫기</button></div>`);
+    const mark = () => panel.querySelectorAll('.line').forEach((n) => { n.setAttribute('aria-pressed', String(lines.shown[n.dataset.line])); n.querySelector('.switch').classList.toggle('on', lines.shown[n.dataset.line]); });
+    mark();
+    panel.addEventListener('click', (e) => {
+      const line = e.target.closest('.line');
+      if (line) { lines.toggle(line.dataset.line); mark(); }
+      if (e.target.closest('[data-act="cancel"]')) close();
+    });
+  }
+
   const OUTSIDE = '이 기능은 Decaid 앱 안에서만 됩니다.';
 
   // `intro` explains why the menu opened (for example from the Visualizer chip).
@@ -314,10 +327,11 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
       store.state.settingsUi ? item('설정 화면 열기', 'data-act="settings"') : ''}${
       item('Decaid 대시보드로 나가기 (스킨, 플러그인, 기기 관리)', 'data-act="dashboard"')}${
-      item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 Decent Trace – Instrument)', 'data-act="streamline"')}${
+      item('Streamline으로 전환 (그쪽 Settings 사용 · 돌아올 때는 Settings의 스킨 선택에서 DE1 Trace Light)', 'data-act="streamline"')}${
       store.state.charging === null ? '' : item(`태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`, 'data-act="charging"')}${
       item(store.state.scale.connected ? '저울: 연결됨' : '저울 연결 시도', 'data-act="scale"')}${
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
+      item('그래프에 그릴 선', 'data-act="lines"')}${
       item('유량 보정 (지난 추출 그래프로 맞추기 · GFC)', 'data-act="flowcal"')}${
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
       store.state.water === null ? '' : item(refillText(store.state.refill, store.state.water), 'data-act="refill"')}</div><p class="hint" id="menu-note"></p>`);
@@ -326,6 +340,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       if (act === 'settings') onSettings();
       if (act === 'charging') { const el = e.target.closest('.item'); store.nextCharging().then(() => { el.textContent = `태블릿 충전: ${chargingText(store.state.charging)} (눌러서 바꾸기)`; }); return; }
       if (act === 'visualizer') return visualizerForm();
+      if (act === 'lines') return linesMenu();
       if (act === 'flowcal') return openFlowCal(open, store, { pad, close, onAuto: onAutoCal });
       if (act === 'tank') {
         return pad.open({
@@ -426,5 +441,5 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  return { pickProfile, pickGrinder, beanForm, pickBean, beanMenu, settingsMenu, visualizerForm, valueForm, toolPanel, close };
+  return { pickProfile, pickGrinder, beanForm, pickBean, beanMenu, settingsMenu, linesMenu, visualizerForm, valueForm, toolPanel, close };
 }

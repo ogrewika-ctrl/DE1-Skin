@@ -1,16 +1,9 @@
-// Pure calculations of the Trace screen: where the goals of a profile lie in time, how long the time axis is,
-// and what a finished shot came to. No DOM, no network.
+// Pure calculations of the graph: where the goals of a profile lie in time, and how long the time axis is. No DOM, no network.
 import { goalKey, number } from './profile-edit.js';
 
 const UNIT = { pressure: 'bar', flow: 'mL/s' };
 const short = (v) => String(Number(number(v).toFixed(1)));
 export const goalText = (step) => `${short(step[goalKey(step)])} ${UNIT[goalKey(step)]}`;
-// The other side of a step: a pressure step may be held to a flow, a flow step to a pressure.
-export function limitText(step) {
-  const v = number(step.limiter?.value);
-  return v > 0 ? `최대 ${short(v)} ${UNIT[goalKey(step) === 'flow' ? 'pressure' : 'flow']}` : '';
-}
-
 // The steps laid out in time, each with the line of its own goal and no other.
 // phase 'plan': nothing has run, every step takes its full time.
 // phase 'running': steps that ran lie where the machine changed them; what is ahead is only expected.
@@ -54,10 +47,10 @@ export function planTrack(steps, { phase = 'plan', boundaries = [], now = 0 } = 
 // comes near the edge, so nothing is ever cut off. Last steps often allow far more time than they take
 // (a minute or two), so not all of a long plan is held free.
 const AHEAD = 40;
-const REACH = 0.85;
+const REACH = 0.78; // the rest is for the figures at the end of the lines
 export function traceAxis(planned, now, phase) {
   if (phase === 'plan') return Math.max(5, planned);
-  if (phase === 'done') return Math.max(1, now);
+  if (phase === 'done') return Math.max(1, now) / REACH;
   return Math.max(10, Math.min(AHEAD, planned), now / REACH);
 }
 export const axisTick = (axis) => [1, 2, 5, 10, 20, 30, 60].find((s) => axis / s <= 10) ?? 120;
@@ -66,21 +59,4 @@ export const axisTick = (axis) => [1, 2, 5, 10, 20, 30, 60].find((s) => axis / s
 export function goalTop(track) {
   const peak = Math.max(0, ...track.segments.flatMap((s) => s.line.map(([, v]) => v)));
   return Math.min(16, Math.max(10, Math.ceil(peak / 2) * 2));
-}
-
-// What the shot came to. Anything that cannot be worked out is null, never a made-up zero.
-export function shotResult({ series = [], plan = null, final = null } = {}) {
-  const last = series[series.length - 1];
-  if (!last) return null;
-  const peak = series.reduce((m, d) => (Number.isFinite(d.p) && d.p > m ? d.p : m), -Infinity);
-  const weight = final > 0 ? final : null;
-  const goal = plan?.goal > 0 ? plan.goal : null;
-  return {
-    p: last.p, f: last.f, temp: last.temp, weight, goal,
-    peak: Number.isFinite(peak) ? peak : null,
-    ratio: weight !== null && plan?.dose > 0 ? weight / plan.dose : null,
-    off: weight !== null && goal !== null ? weight - goal : null,
-    // clearly under the goal: it was stopped on the way, or something went wrong. It is not called finished.
-    early: weight !== null && goal !== null && weight < goal * 0.9,
-  };
 }

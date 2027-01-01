@@ -95,8 +95,22 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     ],
   });
 
+  // Like Decaid: once a shot has ended it is stored with the workflow it was pulled with and everything measured.
+  let recording = null;
+  const storeShot = () => {
+    const { at, measurements, workflow } = recording;
+    recording = null;
+    if (!measurements.some((d) => ['preinfusion', 'pouring'].includes(d.machine.state.substate))) return;
+    state.shots.unshift({
+      id: randomUUID(), timestamp: at, measurements, workflow: { ...workflow, machine: { flowCalibration: state.flowCal } },
+      annotations: { actualDoseWeight: workflow.context.targetDoseWeight, actualYield: measurements.at(-1).scale?.weight ?? null },
+    });
+  };
+
   const setMachineState = (s) => {
     const m = state.machine;
+    if (m.state === 'espresso' && s !== 'espresso' && recording) setTimeout(storeShot, 300 / speed);
+    if (s === 'espresso') recording = { at: new Date().toISOString(), measurements: [], workflow: structuredClone(state.workflow) };
     m.state = s; m.t = 0; m.frame = 0; m.pressure = 0; m.flow = 0; m.ending = 0;
     m.substate = s === 'espresso' ? 'preparingForShot' : 'idle';
     if (s === 'espresso') state.scale.weight = 0;
@@ -122,6 +136,7 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       m.t += 0.1; m.flow = 6;
       if (m.t >= 10) setMachineState('idle');
     }
+    if (recording && m.state === 'espresso') recording.measurements.push({ machine: snapshot(), scale: state.scale.connected ? { weight: Number(state.scale.weight.toFixed(1)), weightFlow: state.scale.weightFlow ?? 0 } : null });
     if (m.connected) send(sockets.snapshot, snapshot());
     if (state.scale.connected) send(sockets.scale, { timestamp: new Date().toISOString(), weight: Number(state.scale.weight.toFixed(1)), weightFlow: state.scale.weightFlow ?? 0, batteryLevel: 85 });
   };
@@ -172,7 +187,8 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/shots' && method === 'GET') { // newest first, as Decaid
       const limit = Number(url.searchParams.get('limit') ?? 20);
       state.shotReads = (state.shotReads ?? 0) + 1;
-      return [200, { items: state.shots.slice(0, limit), total: state.shots.length, limit, offset: 0 }];
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      return [200, { items: state.shots.slice(offset, offset + limit).map(({ measurements, ...rest }) => rest), total: state.shots.length, limit, offset }];
     }
     if ((m = p.match(/^\/shots\/([^/]+)$/)) && method === 'GET') {
       const shot = state.shots.find((x) => x.id === decodeURIComponent(m[1]));

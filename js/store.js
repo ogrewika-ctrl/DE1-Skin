@@ -38,6 +38,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) fn(state); };
   let combos = {};
+  let batchOwner = new Map(); // batch id → bean id, older batches too
   let steamMemory = null;
   let tracker = createPhaseTracker([]);
   let shotStart = null;    // time of the first pour sample of the running shot
@@ -236,6 +237,15 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
     clearShot();
     await choose({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
+  }
+
+  // Everything of an earlier shot at once: bean, profile and the values it was pulled with.
+  async function useSetup({ beanId, profileId, tempDelta = 0, context: values = {} }) {
+    const bean = state.beans.find((b) => b.id === beanId);
+    const entry = state.profiles.find((p) => p.id === profileId);
+    if (!bean || !entry) return;
+    if (beanId !== state.beanId || profileId !== state.profileId) clearShot();
+    if (await choose({ profile: shiftProfile(entry.profile, tempDelta), context: { ...beanContext(bean), ...values } })) rememberBean(beanId);
   }
 
   async function selectBean(id) {
@@ -558,15 +568,17 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     api.post(`/store/${NS}/recent-beans`, { ids: state.recentBeans }).catch(() => {});
   }
   const asIds = (v) => (Array.isArray(v?.ids) ? v.ids.filter((id) => typeof id === 'string') : []);
+  // The bean a shot was pulled with: by its batch, or by its name when that is gone.
+  const beanOf = (c = {}) => state.beans.find((b) => b.batchId && b.batchId === c.beanBatchId)
+    ?? state.beans.find((b) => b.id === batchOwner.get(c.beanBatchId))
+    ?? state.beans.find((b) => c.coffeeName && b.roaster === c.coffeeRoaster && (b.name === c.coffeeName || beanContext(b).coffeeName === c.coffeeName));
+  const profileLike = (profile) => currentAmong(state.profiles.filter((p) => p.title === profile?.title), profile);
+
   // Nothing remembered yet: the beans of the latest shots are the ones used last. Read once, then remembered.
-  async function recentFromShots(batchOwner) {
+  async function recentFromShots() {
     let shots;
     try { shots = (await api.get('/shots?limit=100'))?.items ?? []; } catch { return; }
-    const used = shots.map((shot) => {
-      const c = shot?.workflow?.context ?? {};
-      return batchOwner.get(c.beanBatchId)
-        ?? state.beans.find((b) => c.coffeeName && b.roaster === c.coffeeRoaster && (b.name === c.coffeeName || beanContext(b).coffeeName === c.coffeeName))?.id;
-    }).filter(Boolean);
+    const used = shots.map((shot) => beanOf(shot?.workflow?.context)?.id).filter(Boolean);
     state.recentBeans = [...new Set([...state.recentBeans, ...used])].slice(0, 20);
     emit();
     saveRecent();
@@ -764,6 +776,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state.profiles = (profiles ?? []).map(toEntry);
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
     state.beans = (beans ?? []).map((b, i) => toBean(b, (batches[i] ?? []).at(-1)));
+    batchOwner = new Map(state.beans.flatMap((b, i) => (batches[i] ?? []).map((batch) => [batch.id, b.id])));
     state.grinders = (grinders ?? []).map((g) => ({ id: g.id, model: g.model, step: g.settingSmallStep ?? 0.5 }));
     combos = asObject(combosStored.value);
     combosLoaded = combosStored.ok;
@@ -783,7 +796,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state.recentBeans = touchRecent(state.recentBeans, state.beanId);
     state.ready = true;
     if (recentStored.ok && !recentStored.value && state.beans.length > BEANS_SHOWN) {
-      recentFromShots(new Map(state.beans.flatMap((b, i) => (batches[i] ?? []).map((batch) => [batch.id, b.id]))));
+      recentFromShots();
     }
 
     readCalStore().then(readFlowCal).then(() => followFlowCal());
@@ -815,7 +828,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, clearShot, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder,
+    load, close, clearShot, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder, useSetup, beanOf, profileLike, profileTitle,
     start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, readFlowCal, saveFlowCal, clearFlowCal, flowShots, flowShot, nextCharging, calibrateTank, resetTank, setRefill,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };

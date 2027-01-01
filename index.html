@@ -4,66 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Decent Trace – Instrument</title>
+<title>DE1 Trace Light</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/instrument.css">
+<link rel="stylesheet" href="css/light.css">
 <link rel="stylesheet" href="css/parts.css">
 </head>
 <body>
 <div id="app" data-ready="false" data-shot="none">
+  <button id="profile" class="name" type="button" aria-label="Choose a profile"><b>–</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9 9 9-9"/></svg></button>
   <header class="top">
-    <svg class="logo" viewBox="0 0 142 44" role="img" aria-label="decent"><path fill-rule="evenodd" d="M21.2 35.9C24.6 34.8 27.4 32.1 28.3 29C28.5 28.1 28.6 27.9 28.6 18.4C28.6 7.9 28.6 8.3 27.9 8.1C27.1 7.8 23.5 8 23.3 8.3C23.2 8.5 23.1 9.3 23.1 12.4C23.1 15.6 23.1 16.2 22.9 16.5C22.7 16.8 22.2 16.8 21.8 16.5C20.9 15.8 17.3 15.5 15.1 16C12 16.7 8.6 20.1 8.1 23.1C7.8 25.1 8 28.4 8.6 29.5C8.8 29.9 9 30.4 9.1 30.6C9.8 32.7 12.6 35 15.2 35.8C16.6 36.2 19.9 36.2 21.2 35.9ZM43.8 35.8C45.5 35.4 47.3 34.3 48.9 32.7C50.5 31 50.5 30.7 48.5 29.7C46.6 28.8 46.3 28.9 44.7 30.2C43.4 31.2 43 31.3 41.2 31.3C39.8 31.3 39.6 31.3 39 31C38.3 30.6 36.7 29 36.5 28.6C36.3 27.5 36.7 27.3 40.4 27.1C42.1 27.1 44.5 26.9 45.8 26.8C47 26.7 48.6 26.6 49.2 26.6C51 26.6 51.4 26.2 51.1 24.3C50.7 21.4 48.9 18.5 46.6 16.9C43.9 15.2 41.1 14.9 37.9 15.8C34.9 16.7 33 18.3 31.4 21.4C31 22.3 30.8 23.5 30.8 25.4C30.8 30.3 33.5 34.3 37.9 35.8C39.2 36.1 42.3 36.2 43.8 35.8ZM65.9 35.9C68.9 35.4 71.6 33.4 73 30.6C73.6 29.5 73.2 29 71.7 28.8C71.3 28.8 70.6 28.6 70.3 28.6C69.3 28.3 68.9 28.5 67.1 30C64.7 32 62 31.8 59.9 29.6C56.8 26.4 58.8 20.4 63.2 20.1C65 19.9 66.2 20.3 67.8 21.7C68.6 22.4 69 22.6 69.7 22.4C70 22.3 70.6 22.2 71.1 22.2C73.1 22.2 73.3 21.7 72 19.7C70.2 16.9 67.5 15.5 63.8 15.4C62.3 15.3 62.1 15.4 60.1 16C55.8 17.3 52.9 21.8 53.5 26.6C54.2 33.1 59.5 37 65.9 35.9ZM88.2 35.8C89.9 35.5 91.5 34.5 93 33C94.8 31.2 94.9 30.5 93.6 30.3C93.3 30.3 92.7 30 92.2 29.7C90.8 29 90.5 29.1 89 30.1C87.2 31.3 86.9 31.4 85.4 31.4C83.8 31.4 83.2 31.2 81.9 29.9C80.6 28.7 80.4 27.8 81.4 27.4C81.8 27.3 85.9 27 91.7 26.7C95.6 26.5 95.7 26.4 95.6 24.6C95.1 18.9 89.5 14.4 84.2 15.4C78.3 16.6 75.5 19.8 75.5 25.5C75.5 29.9 77.7 33.6 81.4 35.3C83 36 86.2 36.2 88.2 35.8ZM130.6 35.7C131 35.3 131.1 34.7 131.1 32.8C131.1 30.4 131 30.4 129 30.4C127.2 30.4 126.8 30.2 126 29.4C125 28.3 125 28.4 124.9 24.9C124.8 20.4 124.7 20.6 127.9 20.7C131.1 20.8 131.1 20.8 131.1 18.1C131.2 15.5 131.1 15.5 128 15.7C124.8 15.8 125 16.1 125 11.8C125 7.8 125.2 8.1 122.6 8.1C120.4 8.1 120 8.1 119.9 8.5C119.8 9.1 119.8 15 119.9 22.5L119.9 30.1L120.6 31.4C122 34.1 124.3 35.6 127.5 35.9C129.4 36 130.3 36 130.6 35.7ZM116.2 35.5C116.8 35.2 116.8 35.1 116.8 28.3L116.7 22.1L116.2 21C115.5 19.7 114.7 18.5 113.9 17.7C113.3 17.2 111.7 16.1 111.4 16.1C111.3 16.1 110.7 15.9 110 15.7C104.7 14.1 98.6 17.9 98 23.3C98 23.9 97.9 26.7 98 29.6C98.1 36.2 97.8 35.5 100.5 35.6C103.3 35.7 103.1 36.2 103.2 29.4C103.2 23.8 103.2 23.8 103.6 22.9C105.2 19.4 109.9 19.5 111.3 23C111.6 23.7 111.6 23.8 111.6 29.2C111.6 32.2 111.6 34.8 111.6 34.9C111.6 35 111.8 35.2 111.9 35.4C112.3 35.8 115.5 35.9 116.2 35.5ZM16.1 30.8C15.1 30.3 13.9 29.1 13.4 28.2C12.8 27 13 24.4 13.7 23.1C15.7 19.6 19.9 19.2 22.4 22.2C23.9 24.1 23.9 27.4 22.4 29.2C20.7 31.2 18.2 31.8 16.1 30.8ZM81 23.6C79.8 22.5 83.3 19.5 85.8 19.4C87.5 19.4 90 21.2 89.7 22.2C89.5 22.7 89.1 22.9 87.1 23C84.4 23.2 82.6 23.4 82.2 23.7C81.6 23.9 81.3 23.9 81 23.6ZM36.5 23.4C35.6 22.8 37.6 20.6 39.5 19.9C41.6 19.2 43 19.6 44.5 21C45.1 21.6 45.2 21.8 45.2 22.1C45.2 22.9 45 23 42.9 23.1C41.9 23.1 40.4 23.2 39.6 23.3C36.9 23.5 36.7 23.5 36.5 23.4Z"/></svg>
-    <span class="edition">TRACE</span>
-    <div id="status" class="status" aria-live="polite"><span></span><b>Connecting</b></div>
-    <div id="water" class="water" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M16 3.5C21 11 26.5 17 26.5 24a10.5 10.5 0 0 1-21 0C5.5 17 11 11 16 3.5z"/></svg><b></b></div>
+    <div id="status" class="status" aria-live="polite"><b>Connecting</b></div>
+    <span id="group" class="stat"><small>Group</small><b>–</b></span>
+    <span id="water" class="stat" hidden><small>Tank</small><b></b></span>
+    <button id="scale" class="stat" type="button"><small>Scale</small><b>–</b></button>
+    <span class="push"></span>
     <button id="dye" class="plain" type="button">DYE</button>
     <button id="power" class="plain" type="button" aria-label="Sleep"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v12"/><path d="M10.2 6.3a12.4 12.4 0 1 0 11.6 0"/></svg></button>
     <button id="settings" class="plain" type="button" aria-label="Settings"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 5.5h18M27 5.5h4M1 16h6M15 16h16M1 26.5h18M27 26.5h4"/><circle cx="23" cy="5.5" r="3.7"/><circle cx="11" cy="16" r="3.7"/><circle cx="23" cy="26.5" r="3.7"/></svg></button>
   </header>
 
-  <!-- The only glass on the screen. The copper bars are the chosen profile, not the shot: they never move. -->
-  <div class="band">
-    <button id="profile" class="name" type="button" aria-label="Choose a profile"><b>–</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5l10 10 10-10"/></svg></button>
-    <svg id="symbol" class="symbol" viewBox="0 0 238 54" aria-hidden="true" hidden></svg>
-    <span id="about" class="about"><i></i></span>
-    <button id="bean" class="beanname" type="button" aria-label="Choose a bean"><span><small></small><b>–</b></span><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5l10 10 10-10"/></svg></button>
-  </div>
-
-  <!-- Each instrument except the clock also switches its line in the graph on and off. -->
-  <section id="reads" class="reads" aria-label="Readings">
-    <button id="r-pressure" class="dial" type="button" data-line="pressure"><span class="face"></span><small>PRESSURE</small><b class="value">–</b><em></em><span class="needle"></span><span class="hub"></span></button>
-    <button id="r-flow" class="dial" type="button" data-line="flow"><span class="face"></span><small>FLOW</small><b class="value">–</b><em></em><span class="needle"></span><span class="hub"></span></button>
-    <div id="r-time" class="dial"><span class="face"></span><small>TIME</small><b class="value">–</b><em></em><span class="needle"></span><span class="hub"></span></div>
-    <div class="scales">
-      <button id="r-temp" class="scale" type="button" data-line="temp"><small>TEMPERATURE</small><b class="value">–</b><span class="ruler"></span><i class="pointer" hidden></i></button>
-      <button id="r-weight" class="scale" type="button" data-line="weight"><small>YIELD</small><b class="value">–</b><span class="ruler"></span></button>
-    </div>
+  <!-- Left: what is touched. It stays where it is during a shot, only locked. -->
+  <section id="set" class="side" aria-label="Shot settings">
+    <button id="bean" class="pick" type="button" aria-label="Choose a bean"><span><b>–</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9 9 9-9"/></svg></span><small id="about"></small></button>
+    <button id="grinder" class="pick" type="button" aria-label="Choose a grinder"><span><b>–</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9 9 9-9"/></svg></span><small>Grinder</small></button>
+    <div id="grind" class="step"><button class="mid" type="button"><small>Grind</small><b class="value">–</b></button><button class="minus" type="button" aria-label="Grind down"></button><button class="plus" type="button" aria-label="Grind up"></button></div>
+    <div id="dose" class="step"><button class="mid" type="button"><small>Dose</small><b class="value">–</b></button><button class="minus" type="button" aria-label="Dose down"></button><button class="plus" type="button" aria-label="Dose up"></button></div>
+    <div id="yield" class="step"><button class="mid" type="button"><small>Yield</small><b class="value">–</b></button><button class="minus" type="button" aria-label="Yield down"></button><button class="plus" type="button" aria-label="Yield up"></button></div>
+    <div id="temp" class="step"><button class="mid" type="button"><small>Temperature</small><b class="value">–</b></button><button class="minus" type="button" aria-label="Temperature down"></button><button class="plus" type="button" aria-label="Temperature up"></button></div>
   </section>
-
-  <section class="trace" aria-label="Shot graph">
-    <div class="chart"><canvas id="chart" role="img" aria-label="Goals and readings over time"></canvas></div>
-    <div class="foot">
-      <b id="phase"></b><span id="facts" class="facts"></span>
-      <button id="reset" class="plain" type="button" hidden>Close result</button>
-      <span id="legend" class="legend"></span>
-    </div>
-  </section>
-
-  <section id="set" class="rail" aria-label="Shot settings">
-    <button id="grinder" class="cell" type="button"><span><small>Grinder</small><b>–</b></span></button>
-    <div id="grind" class="step"><button class="mid" type="button"><span><small>Grind</small><b class="value">–</b></span></button><button class="minus" type="button" aria-label="Grind down"></button><button class="plus" type="button" aria-label="Grind up"></button></div>
-    <div id="dose" class="step"><button class="mid" type="button"><span><small>Dose</small><b class="value">–</b></span></button><button class="minus" type="button" aria-label="Dose down"></button><button class="plus" type="button" aria-label="Dose up"></button></div>
-    <div id="yield" class="step"><button class="mid" type="button"><span><small>Target Yield</small><b class="value">–</b></span></button><button class="minus" type="button" aria-label="Target Yield down"></button><button class="plus" type="button" aria-label="Target Yield up"></button></div>
-    <div id="temp" class="step"><button class="mid" type="button"><span><small>Set Temp</small><b class="value">–</b></span></button><button class="minus" type="button" aria-label="Set Temp down"></button><button class="plus" type="button" aria-label="Set Temp up"></button></div>
-  </section>
-
   <div class="acts">
-    <button id="tool-flush" class="tool" type="button" data-tool="flush"><svg viewBox="0 0 36 46" aria-hidden="true"><path d="M18 2.5C24 11.5 33 19.5 33 29a15 15 0 0 1-30 0C3 19.5 12 11.5 18 2.5z"/></svg><span><b>Flush</b><small></small></span></button>
-    <button id="tool-water" class="tool" type="button" data-tool="water"><svg viewBox="0 0 54 24" aria-hidden="true"><path d="M2 6.5c6-5 11-5 17 0s11 5 17 0 11-5 16 0M2 18c6-5 11-5 17 0s11 5 17 0 11-5 16 0"/></svg><span><b>Hot Water</b><small></small></span></button>
-    <button id="tool-steam" class="tool" type="button" data-tool="steam"><svg viewBox="0 0 52 50" aria-hidden="true"><path d="M13 30.5A9.3 9.3 0 1 1 13.6 12a12.8 12.8 0 0 1 24.8 0A9.3 9.3 0 1 1 39 30.5M13 30.5c2.5 0 4.2-.9 5.5-2.5M39 30.5c-2.5 0-4.2-.9-5.5-2.5"/><path d="M18.5 32c-.5 6-2.5 7.5-1 13M26 27v20M33.5 32c.5 6 2.5 7.5 1 13"/></svg><span><b>Steam</b><small></small></span></button>
-    <!-- One place for the main action. Stop is here for whatever is running; Start only on a machine without a touch panel on the group head. -->
-    <div class="main"><button id="go" class="go" type="button" hidden disabled><i></i><b>START</b></button><p id="hint" class="starts" hidden></p></div>
+    <button id="tool-flush" class="tool" type="button" data-tool="flush"><b>Flush</b><small></small></button>
+    <button id="tool-water" class="tool" type="button" data-tool="water"><b>Hot water</b><small></small></button>
+    <button id="tool-steam" class="tool" type="button" data-tool="steam"><b>Steam</b><small></small></button>
+    <!-- Stop, for whatever is running, takes the place of the three. Start only on a machine without a touch panel on the group head. -->
+    <button id="go" class="go" type="button" hidden disabled>Start</button>
   </div>
+
+  <!-- Right: what is watched. A tap on the graph chooses its lines. -->
+  <button id="graph" class="graph" type="button" aria-label="Choose the lines of the graph"><canvas id="chart"></canvas></button>
+
+  <section id="live" class="live" aria-label="Time and weight">
+    <div id="r-time" class="big"><b class="value">–</b><small>s</small></div>
+    <button id="r-weight" class="big" type="button"><b class="value">–</b><small></small><span class="bar"><i></i></span></button>
+  </section>
+
+  <section id="last" class="last" aria-label="Past shots">
+    <h2 id="when"></h2>
+    <button id="older" class="turn" type="button" aria-label="Older shot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+    <button id="newer" class="turn" type="button" aria-label="Newer shot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+    <p id="what"></p>
+    <div id="p-time" class="mid"><b class="value">–</b><small></small></div>
+    <div id="p-weight" class="mid"><b class="value">–</b><small></small></div>
+  </section>
+  <section id="setups" class="setups" aria-label="Recent setups"><h2>Recent setups</h2><div class="tiles"></div></section>
 
   <div id="notice" class="notice" role="status" hidden></div>
 

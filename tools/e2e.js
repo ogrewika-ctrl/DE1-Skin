@@ -70,8 +70,43 @@ const noOverflow = async (page) => {
   assert.ok(o[0] <= o[1] && o[2] <= o[3], `page overflows: ${o}`);
 };
 
+const mode = (page) => page.getAttribute('#chart', 'data-mode');
+const ends = async (page) => JSON.parse(await page.getAttribute('#chart', 'data-ends') ?? '{}'); // the figures at the ends of the lines
+const names = async (page) => JSON.parse(await page.getAttribute('#chart', 'data-names') ?? '[]'); // what stands over the steps
+const pouring = async (page) => (await names(page)).find((n) => n.now);
+const box = (page, sel) => page.locator(sel).boundingBox();
+const num = async (page, sel) => parseFloat(await text(page, sel));
+
+const calShots = (mock) => {
+  mock.state.flowCal = 0.95;
+  const start = Date.now() - 3600e3;
+  const make = (id, back, title, used, scale = true) => ({
+    id, timestamp: new Date(start - back).toISOString(), workflow: { profile: { title }, machine: { flowCalibration: used } },
+    measurements: Array.from({ length: 120 }, (_, i) => {
+      const t = i / 4, soak = t < 8;
+      return {
+        machine: { timestamp: new Date(start - back + t * 1000).toISOString(), state: { state: 'espresso', substate: soak ? 'preinfusion' : 'pouring' }, pressure: soak ? 3 : 9, flow: soak ? 4 - t / 4 : 2.4 },
+        scale: scale ? { weight: t, weightFlow: soak ? 0 : 2.05 + Math.sin(t) / 20 } : null,
+      };
+    }),
+  });
+  mock.state.shots = [make('s1', 0, 'Turbo Shot', 0.95), make('s2', 86400e3, "Damian's LM Leva", 0.9), make('s3', 2 * 86400e3, 'Turbo Shot', 0.95, false)];
+};
+// Four setups, pulled after the shots above; one profile a little warmer than it is stored.
+const setupShots = (mock) => {
+  const [turbo, leva, filter] = mock.state.profiles.map((p) => p.profile);
+  const warm = structuredClone(leva); for (const st of warm.steps) st.temperature += 2;
+  const shot = (id, back, profile, batch, context) => ({ ...mock.state.shots[0], id, timestamp: new Date(Date.now() - back * 60e3).toISOString(),
+    workflow: { profile, context: { beanBatchId: batch, grinderId: 'grinder-1', grinderModel: 'OZIK BOLD MK2', ...context } } });
+  mock.state.shots = [
+    shot('u1', 1, turbo, 'batch-1', { grinderSetting: '1.9', targetDoseWeight: 18, targetYield: 36 }),
+    shot('u2', 2, warm, 'batch-2', { grinderSetting: '2.4', targetDoseWeight: 18.5, targetYield: 40 }),
+    shot('u3', 3, turbo, 'batch-3', { grinderSetting: '1.7', targetDoseWeight: 18, targetYield: 36 }),
+    shot('u4', 4, filter, 'batch-1', { grinderSetting: '7', targetDoseWeight: 15, targetYield: 250 }), ...mock.state.shots];
+};
+
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['bean', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phase', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['bean', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'scale', 'group', 'last', 'setups', 'live', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -81,17 +116,21 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   await expectText(page, '#profile b', 'Turbo Shot');
   await expectText(page, '#grinder b', 'OZIK BOLD MK2');
   await expectText(page, '#bean b', 'Dark Libre');
-  await expectText(page, '#about', 'Dark');
+  await expectText(page, '#about', 'COFFEE LIBRE, Dark');
   await expectText(page, '#status b', 'Ready');
   assert.equal(await page.locator('#steam').count(), 0, 'the heater switch lives in the steam window only');
   await expectText(page, '#water b', '67%');
-  assert.equal(await page.locator('#water svg').count(), 1, 'a drop beside the number');
-  assert.doesNotMatch(await text(page, '#status span'), /물/);
+  await expectText(page, '#group b', /^92\.\d °C$/);
+  await expectText(page, '#scale b', '0.0 g');
+  await expectText(page, '#yield small', 'Yield, 1 : 2.0');
+  await expectText(page, '#when', 'Next shot'); // no shot is stored yet
+  await expectText(page, '#p-time', /28\s*s at most/);
+  await expectText(page, '#setups', /Each bean and profile you brew with appears here/);
   assert.equal(await page.locator('#power svg').count(), 1, 'the power button is a symbol');
   assert.equal((await text(page, '#power')).trim(), '', 'and carries no words');
   assert.equal(await page.getAttribute('#power', 'aria-label'), 'Sleep');
   assert.equal(await page.locator('#viz').count(), 0, 'no Visualizer button on the main screen');
-  await expectText(page, '#go', 'START');
+  await expectText(page, '#go', 'Start');
   assert.equal(await page.getAttribute('#chart', 'data-steps'), '3');
   await noOverflow(page);
   await page.screenshot({ path: path.join(out, 'idle.png') });
@@ -154,9 +193,9 @@ const hold = async (page, sel) => {
 
 await scenario('flush, hot water and steam each open a small window of settings', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', 'Ready');
-  await expectText(page, '#tool-flush small', '10 s · 6.0 mL/s');
-  await expectText(page, '#tool-water small', '75 °C · 50 mL');
-  await expectText(page, '#tool-steam small', '150 °C · 50 s');
+  await expectText(page, '#tool-flush small', '10 s, 6.0 mL/s');
+  await expectText(page, '#tool-water small', '75 °C, 50 mL');
+  await expectText(page, '#tool-steam small', '150 °C, 50 s');
   // flush: a tap opens the settings and starts nothing
   await page.click('#tool-flush');
   await expectText(page, '#sheet h2', '물흘리기 설정');
@@ -172,7 +211,7 @@ await scenario('flush, hot water and steam each open a small window of settings'
   await expectText(page, '#tool-flow b', '4.5 mL/s');
   await noOverflow(page);
   await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#tool-flush small', '5 s · 4.5 mL/s');
+  await expectText(page, '#tool-flush small', '5 s, 4.5 mL/s');
   assert.deepEqual(mock.state.workflow.rinseData, { targetTemperature: 90, duration: 5, flow: 4.5 });
   // hot water
   await page.click('#tool-water');
@@ -181,7 +220,7 @@ await scenario('flush, hot water and steam each open a small window of settings'
   await pad(page, '120');
   await expectText(page, '#tool-volume b', '120 mL');
   await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#tool-water small', '75 °C · 120 mL');
+  await expectText(page, '#tool-water small', '75 °C, 120 mL');
   // steam: the heater switch lives here too
   await page.click('#tool-steam');
   await expectText(page, '#sheet h2', '스팀 설정');
@@ -193,45 +232,39 @@ await scenario('flush, hot water and steam each open a small window of settings'
   await pad(page, '160');
   await expectText(page, '#tool-heater', /켜짐/);
   await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#tool-steam small', '160 °C · 50 s');
+  await expectText(page, '#tool-steam small', '160 °C, 50 s');
 });
 
 await scenario('without group-head buttons the window can start and the button stops', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', 'Ready');
   await page.click('#tool-flush');
   await page.click('#tool-run');
-  await expectText(page, '#go', 'STOP');
+  await expectText(page, '#go', 'Stop');
   await expectText(page, '#status b', 'Flushing');
-  assert.equal(await page.getAttribute('#tool-flush', 'data-running'), 'true');
+  assert.equal(await page.locator('#tool-flush').isVisible(), false, 'one big button to stop it, in the same place');
   assert.equal(mock.state.machine.state, 'flush');
   assert.equal(await page.locator('#sheet').isHidden(), true);
-  await page.click('#tool-flush');
-  await expectText(page, '#go', 'START');
-  assert.equal(mock.state.machine.state, 'idle');
-  // the one place for Stop ends it as well
-  await page.click('#tool-flush');
-  await page.click('#tool-run');
-  await expectText(page, '#go', 'STOP');
   await page.click('#go');
-  await until(() => mock.state.machine.state === 'idle', 'stopped from the main button');
+  await expectText(page, '#go', 'Start');
+  assert.equal(mock.state.machine.state, 'idle');
+  assert.equal(await page.locator('#tool-flush').isVisible(), true);
 });
 
 await scenario('the chart shows the profile until a shot is pulled, and the goal weight is easy to read', {}, async ({ page }) => {
   await expectText(page, '#status b', 'Ready');
   assert.equal(await page.getAttribute('#chart', 'data-mode'), 'plan');
-  await expectText(page, '#r-weight .value', '0.0 / 36.0 g');
-  const size = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#r-weight .value')).fontSize));
-  assert.ok(size >= 20, `the weight and its goal are ${size}px`);
-  await page.screenshot({ path: path.join(out, 'idle.png') });
   await page.click('#go');
-  await expectText(page, '#go', 'STOP');
+  await expectText(page, '#go', 'Stop');
   await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'running', 'chart switched to the shot');
+  await expectText(page, '#r-weight small', 'of 36.0 g');
+  const sizes = await page.evaluate(() => ['#r-time .value', '#r-weight .value', '#r-weight small'].map((q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize)));
+  assert.ok(sizes[0] > 150 && sizes[1] > 150 && sizes[2] >= 20, `time, weight and goal are ${sizes}px`);
 });
 
 await scenario('pressing a button shows at once', {}, async ({ page }) => {
   for (const sel of ['#settings', '#grinder', '.tool', '.step .plus', '#go']) {
     const box = await page.locator(sel).first().boundingBox();
-    const look = () => page.locator(sel).first().evaluate((n) => { const c = getComputedStyle(n); return `${c.backgroundColor}|${c.backgroundImage}|${c.color}|${c.transform}|${c.filter}`; });
+    const look = () => page.locator(sel).first().evaluate((n) => { const c = getComputedStyle(n); return `${c.backgroundColor}|${c.color}|${c.opacity}|${c.filter}`; });
     const before = await look();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -246,7 +279,7 @@ await scenario('a shot above 10 bar is drawn whole: the scale grows to fit it', 
   await page.click('#go');
   await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'running', 'chart switched to the shot');
   assert.equal(await page.getAttribute('#chart', 'data-top'), '10');
-  await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 10.5, 'pressure passes 10 bar', 8000);
+  await until(async () => (await ends(page)).pressure?.value > 10.5, 'pressure passes 10 bar', 8000);
   await until(async () => (await page.getAttribute('#chart', 'data-top')) === '12', 'the scale has grown');
 });
 
@@ -270,19 +303,26 @@ await scenario('the power button puts the machine to sleep and shows a clock; a 
   assert.equal(mock.state.machine.state, 'idle');
 });
 
-await scenario('a missing scale can be looked for from the weight tile', {}, async ({ page, mock }) => {
-  await expectText(page, '#r-weight .value', /^0\.0 \/ 36\.0 g/);
+await scenario('a missing scale can be looked for from the top row, and during a shot from the weight', { ghc: true }, async ({ page, mock }) => {
+  await expectText(page, '#scale b', '0.0 g');
   mock.control.setScaleConnected(false);
-  await expectText(page, '#r-weight .value', /Connect scale\s*– \/ 36\.0 g/);
-  await page.click('#r-weight');
-  await expectText(page, '#r-weight .value', /^0\.0 \/ 36\.0 g/);
+  await expectText(page, '#scale b', 'Connect');
+  await page.click('#scale');
+  await expectText(page, '#scale b', '0.0 g');
   await expectText(page, '#notice', '저울이 연결되었습니다.');
   assert.equal(mock.state.scans, 1);
+  mock.control.setMachineState('espresso');
+  await until(async () => (await mode(page)) === 'running', 'a shot runs');
+  mock.control.setScaleConnected(false);
+  await expectText(page, '#r-weight small', 'Connect scale');
+  await expectText(page, '#r-weight .value', '–');
+  await page.click('#r-weight');
+  await expectText(page, '#r-weight small', 'of 36.0 g');
 });
 
 await scenario('the settings menu can look for the scale and says when none is found', { scaleInReach: false }, async ({ page, mock }) => {
   mock.control.setScaleConnected(false);
-  await expectText(page, '#r-weight .value', /Connect scale\s*– \/ 36\.0 g/);
+  await expectText(page, '#scale b', 'Connect');
   await page.click('#settings');
   await page.click('#sheet [data-act="scale"]');
   await expectText(page, '#notice', /저울을 찾지 못했습니다/, 8000); // the skin waits a few seconds for the scale to report in
@@ -332,7 +372,7 @@ await scenario('reverts and explains when saving fails', { allowFailure: true },
 });
 
 await scenario('works with nothing registered', { seed: 'empty' }, async ({ page, mock }) => {
-  await expectText(page, '#bean b', /Add bean/);
+  await expectText(page, '#bean b', /Add a bean/);
   await expectText(page, '#grinder b', 'None');
   await expectText(page, '#grind .value', '–');
   await expectText(page, '#status b', 'Ready');
@@ -362,7 +402,7 @@ await scenario('registers a bean through the dialog', {}, async ({ page, mock })
   assert.equal(await page.inputValue('#bean-date'), '2026-11-20');
   assert.equal(await page.inputValue('#bean-processing'), 'washed');
   await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#about', /^Light/);
+  await expectText(page, '#about', /^리브레, day \d+$/);
   assert.equal(mock.state.workflow.context.coffeeName, '에티오피아 구지 (Light)');
   assert.equal(await page.locator('#sheet').isHidden(), true);
 });
@@ -832,21 +872,6 @@ await scenario('profiles can be sorted out: own, built-in, overlapping; hidden o
   assert.ok(panel, 'fits the screen');
 });
 
-const calShots = (mock) => {
-  mock.state.flowCal = 0.95;
-  const start = Date.now() - 3600e3;
-  const make = (id, back, title, used, scale = true) => ({
-    id, timestamp: new Date(start - back).toISOString(), workflow: { profile: { title }, machine: { flowCalibration: used } },
-    measurements: Array.from({ length: 120 }, (_, i) => {
-      const t = i / 4, soak = t < 8;
-      return {
-        machine: { timestamp: new Date(start - back + t * 1000).toISOString(), state: { state: 'espresso', substate: soak ? 'preinfusion' : 'pouring' }, pressure: soak ? 3 : 9, flow: soak ? 4 - t / 4 : 2.4 },
-        scale: scale ? { weight: t, weightFlow: soak ? 0 : 2.05 + Math.sin(t) / 20 } : null,
-      };
-    }),
-  });
-  mock.state.shots = [make('s1', 0, 'Turbo Shot', 0.95), make('s2', 86400e3, "Damian's LM Leva", 0.9), make('s3', 2 * 86400e3, 'Turbo Shot', 0.95, false)];
-};
 await scenario('flow calibration as in GFC: line up the flow with the weight of a past shot, then save', { prepare: calShots }, async ({ page, mock }) => {
   await until(async () => (await page.locator('#power').count()) === 1, 'ready');
   await page.click('#settings');
@@ -859,7 +884,7 @@ await scenario('flow calibration as in GFC: line up the flow with the weight of 
     const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     const near = (i, [r, g, b]) => data[i + 3] > 200 && Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 30;
     const found = {};
-    for (const [name, rgb] of Object.entries({ pressure: [143, 233, 182], flow: [139, 213, 255], weight: [192, 138, 88] })) {
+    for (const [name, rgb] of Object.entries({ pressure: [14, 122, 80], flow: [28, 105, 168], weight: [143, 92, 44] })) {
       let count = 0, sum = 0;
       for (let y = 0; y < height; y++) for (let x = Math.round(width / 2); x < width; x++) if (near((y * width + x) * 4, rgb)) { count++; sum += y / height; }
       found[name] = { count, y: sum / count };
@@ -1049,9 +1074,6 @@ await scenario('beside the use button: change your own profile, or copy it and l
 });
 
 // ---- a shot ----
-const mode = (page) => page.getAttribute('#chart', 'data-mode');
-const box = (page, sel) => page.locator(sel).boundingBox();
-const num = async (page, sel) => parseFloat(await text(page, sel));
 
 await scenario('a shot begun at the group head is followed without touching the screen', { ghc: true }, async ({ page, mock }) => {
   await expectText(page, '#status b', 'Ready');
@@ -1060,61 +1082,64 @@ await scenario('a shot begun at the group head is followed without touching the 
   await expectText(page, '#tool-ghc', /그룹헤드/);
   assert.equal(await page.locator('#tool-run').count(), 0);
   await page.click('#sheet [data-act="cancel"]');
-  await expectText(page, '#phase', 'Preview');
+  await expectText(page, '#when', 'Next shot');
   assert.equal(await mode(page), 'plan');
+  const grind = await box(page, '#grind .value');
+  const graph = await box(page, '#chart');
   mock.control.setMachineState('espresso');
-  await expectText(page, '#phase', 'Preparing');
-  await expectText(page, '#phase', '프리인퓨전');
-  await expectText(page, '#facts', /Target 4 mL\/s/);
-  // what cannot be changed now is locked, and nothing moves
-  for (const sel of ['#profile', '#bean', '#grinder', '#dose .mid', '#settings', '#power', '#tool-flush', '#tool-steam']) assert.equal(await page.isDisabled(sel), true, sel);
-  await expectText(page, '#go', 'STOP'); // whoever began the shot
-  assert.equal(await page.locator('#dose .plus').isVisible(), false);
+  await expectText(page, '#status b', 'Preparing');
+  await expectText(page, '#status b', 'Preinfusion');
+  await until(async () => { const n = await pouring(page); return n?.name === '프리인퓨전' && n.goal === '4 mL/s'; }, 'step and goal in words');
+  // what cannot be changed now is locked, and stays where it was
+  for (const sel of ['#profile', '#bean', '#grinder', '#dose .mid', '#dose .plus', '#settings', '#power']) assert.equal(await page.isDisabled(sel), true, sel);
+  assert.deepEqual(await box(page, '#grind .value'), grind);
+  assert.deepEqual(await box(page, '#chart'), graph);
+  assert.equal(await page.locator('#setups').isVisible(), false, 'time and weight have the room');
+  await expectText(page, '#go', 'Stop'); // whoever began the shot
   await noOverflow(page);
-  await expectText(page, '#phase', '추출', 8000);
-  await expectText(page, '#facts', /Target 6 bar/);
+  await until(async () => { const n = await pouring(page); return n?.name === '추출' && n.goal === '6 bar'; }, 'the last step', 8000);
+  const got = await ends(page);
+  for (const k of ['pressure', 'flow', 'temp', 'weight']) assert.match(got[k].value, /^\d+\.\d$/, k);
   await page.screenshot({ path: path.join(out, 'shot.png') });
-  // the machine stops by itself at the goal weight
+  // the machine stops by itself at the goal weight; the shot stays on the screen, next to everything for the next one
   await until(async () => (await mode(page)) === 'done', 'the shot ended', 9000);
-  await expectText(page, '#phase', 'Complete');
-  await expectText(page, '#facts', /1 : 2\.0\d/);
-  await expectText(page, '#facts', /Peak\s*[89]\.\d bar/);
-  await expectText(page, '#facts', /Off target\s*\+?0\.\d g/);
-  await expectText(page, '#r-weight .value', /^final/);
-  await expectText(page, '#r-pressure em', 'at end');
-  assert.ok(await num(page, '#r-pressure .value') > 3, 'the reading at the end, not the zero after it');
-  await page.screenshot({ path: path.join(out, 'result.png') });
-  // everything is there again for the next one, without dismissing the result
+  await expectText(page, '#when', /^Last shot, today \d\d:\d\d$/);
+  await expectText(page, '#what', 'Dark Libre, Turbo Shot, grind 1.8');
+  await expectText(page, '#p-weight', /^36\.\d\s*g, 1 : 2\.0$/);
+  assert.ok(Number((await ends(page)).pressure.value) > 3, 'the reading at the end, not the zero after it');
   for (const sel of ['#profile', '#bean', '#grind .plus', '#settings', '#tool-steam']) assert.equal(await page.isDisabled(sel), false, sel);
-  // taking the cup away changes nothing
-  const weight = await text(page, '#r-weight .value');
+  // taking the cup away changes nothing, nor does changing the dose for the next shot
+  const weight = await text(page, '#p-weight');
   mock.state.scale.weight = 0;
-  await page.waitForTimeout(400);
-  assert.equal(await text(page, '#r-weight .value'), weight);
-  // nor does changing the dose for the next shot
-  const facts = await text(page, '#facts');
+  await expectText(page, '#scale b', '0.0 g');
   await page.click('#dose .minus');
   await expectText(page, '#dose .value', /^17\.9/);
-  assert.equal(await text(page, '#facts'), facts);
-  await page.click('#reset');
-  await expectText(page, '#phase', 'Preview');
-  await expectText(page, '#r-weight .value', /^0\.0/);
-  assert.equal(mock.state.machine.state, 'idle', 'closing the result starts nothing');
+  assert.equal(await text(page, '#p-weight'), weight);
+  // once it is stored it is a setup too; the dose was changed, so a tap brings it back
+  await until(async () => (await page.locator('.tile').count()) === 1, 'its setup');
+  await expectText(page, '.tile', /Dark Libre\s*Grind 1\.8\s*Turbo Shot\s*18 to 36 g/);
+  assert.equal(await page.getAttribute('.tile', 'aria-pressed'), 'false');
+  await page.click('.tile');
+  await expectText(page, '#dose .value', /^18\.0/);
+  await until(async () => (await page.getAttribute('.tile', 'aria-pressed')) === 'true', 'in use');
+  await expectText(page, '#when', /^Last shot/);
+  await page.screenshot({ path: path.join(out, 'result.png') });
 });
 
 await scenario('a second shot leaves nothing of the first behind', { ghc: true }, async ({ page, mock }) => {
   mock.control.setMachineState('espresso');
-  await until(async () => (await num(page, '#r-time .value')) > 1.5, 'the first runs', 8000);
+  await until(async () => (await mode(page)) === 'running' && (await num(page, '#r-time .value')) > 1.5, 'the first runs', 8000);
   mock.control.setMachineState('idle');
-  await expectText(page, '#phase', 'Stopped early');
+  await until(async () => (await mode(page)) === 'done', 'ended');
   assert.equal(await page.getAttribute('#chart', 'data-steps') < '3', true, 'steps that never ran are not drawn');
   const axis = Number(await page.getAttribute('#chart', 'data-axis'));
-  assert.ok(axis < 5 && axis >= await num(page, '#r-time .value') - 0.06, `the axis ends with the shot: ${axis}`);
+  const took = await num(page, '#p-time .value');
+  assert.ok(Math.abs(axis * 0.78 - took) < 0.2, `the axis is that of the shot: ${axis} for ${took} s`);
   mock.control.setMachineState('espresso');
-  await expectText(page, '#phase', 'Preparing');
-  await expectText(page, '#r-time .value', /^0\.0/);
-  assert.equal(await page.locator('#reset').isVisible(), false);
-  await expectText(page, '#phase', '프리인퓨전');
+  await expectText(page, '#status b', 'Preparing');
+  await expectText(page, '#r-time .value', '0.0');
+  assert.deepEqual(await ends(page), {});
+  await until(async () => (await pouring(page))?.name === '프리인퓨전', 'the second runs');
   assert.ok(await num(page, '#r-time .value') < 1.5);
 });
 
@@ -1139,101 +1164,160 @@ await scenario('an open list makes way when a shot begins; a form being filled i
 });
 
 await scenario('without a touch panel on the group head the screen starts and stops', {}, async ({ page, mock }) => {
-  await expectText(page, '#go', 'START');
+  await expectText(page, '#go', 'Start');
   const start = await box(page, '#go');
+  for (const id of ['flush', 'water', 'steam']) { const b = await box(page, `#tool-${id}`); assert.ok(b.width >= 44 && b.height >= 44 && b.y + b.height <= start.y + 1, id); }
+  await page.screenshot({ path: path.join(out, 'start.png') });
   await page.click('#go');
-  await expectText(page, '#go', 'STOP');
+  await expectText(page, '#go', 'Stop');
   const stop = await box(page, '#go');
-  assert.deepEqual([stop.x, stop.y, stop.width, stop.height].map(Math.round), [start.x, start.y, start.width, start.height].map(Math.round), 'stop is where start was');
-  assert.equal(await page.isDisabled('#tool-steam'), true);
+  assert.ok(stop.x <= start.x && stop.y <= start.y && stop.x + stop.width >= start.x + start.width - 1 && stop.y + stop.height >= start.y + start.height - 1, 'stop covers the place of start');
   await until(async () => (await num(page, '#r-weight .value')) > 5, 'weight rises', 8000);
   await page.click('#go');
-  await expectText(page, '#go', 'START');
+  await expectText(page, '#go', 'Start');
   assert.equal(mock.state.machine.state, 'idle');
 });
 
 await scenario('losing the scale during a shot leaves a dash, not a made-up result', { ghc: true }, async ({ page, mock }) => {
   mock.control.setMachineState('espresso');
-  await until(async () => (await num(page, '#r-weight .value')) > 3, 'weight rises', 8000);
+  await until(async () => (await mode(page)) === 'running' && (await num(page, '#r-weight .value')) > 3, 'weight rises', 8000);
   mock.control.setScaleConnected(false);
-  await expectText(page, '#r-weight .value', /Connect scale\s*– \/ 36\.0 g/);
-  mock.control.setMachineState('idle');
-  await expectText(page, '#r-weight .value', /^final\s*– \/ 36\.0 g/);
-  await expectText(page, '#phase', 'Ended'); // complete or not: without a weight it cannot be said
-  await expectText(page, '#facts', /Peak/);
-  assert.doesNotMatch(await text(page, '#facts'), /1 :|Off target/);
+  await expectText(page, '#r-weight .value', '–');
   assert.equal(await page.getAttribute('#r-weight', 'data-share'), '');
+  await until(async () => !('weight' in await ends(page)), 'no figure for it');
+  mock.control.setMachineState('idle');
+  await until(async () => (await mode(page)) === 'done', 'ended');
+  await expectText(page, '#p-weight', /^–\s*g$/);
+  assert.ok((await ends(page)).pressure, 'the rest is there');
 });
 
 await scenario('a lost machine shows dashes instead of the last readings', {}, async ({ page, mock }) => {
-  await expectText(page, '#r-temp .value', /^92\.8/);
+  await expectText(page, '#group b', /^92\./);
   mock.control.setMachineConnected(false);
-  await expectText(page, '#r-temp .value', /^–/);
+  await expectText(page, '#group b', '–');
   mock.control.setMachineConnected(true);
-  await expectText(page, '#r-temp .value', /^92\.8/);
+  await expectText(page, '#group b', /^92\./);
 });
 
-await scenario('a tap on a reading takes its line out of the graph, and that is remembered', {}, async ({ page }) => {
-  // counts pixels close to a colour
-  const inked = (rgb) => page.locator('#chart').evaluate((c, [r, g, b]) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 24) n++; return n; }, rgb);
-  const { INK } = await import('../js/palette.js');
-  const RED = INK.temp.match(/\w\w/g).map((h) => parseInt(h, 16));
-  assert.equal(await page.getAttribute('#r-temp', 'aria-pressed'), 'false', 'the graph starts with pressure and flow');
-  assert.equal(await inked(RED), 0);
-  await page.click('#r-temp');
-  await until(async () => (await inked(RED)) > 100, 'its scale and goal are drawn');
-  await page.click('#r-pressure');
-  await until(async () => (await page.getAttribute('#r-pressure', 'aria-pressed')) === 'false', 'switched off');
-  await expectText(page, '#r-pressure .value', '0.0 bar'); // the instrument itself goes on
+await scenario('a tap on the graph chooses its lines, and that is remembered', { prepare: (mock) => { calShots(mock); setupShots(mock); } }, async ({ page }) => {
+  await until(async () => Object.keys(await ends(page)).length === 3, 'pressure, flow and weight of the last shot; its temperature was not recorded');
+  await page.click('#graph');
+  await page.click('#sheet [data-line="weight"]');
+  await until(async () => !('weight' in await ends(page)), 'gone at once');
+  await page.click('#sheet [data-act="cancel"]');
+  assert.equal(await page.locator('#sheet').isHidden(), true);
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.getAttribute('#r-temp', 'aria-pressed'), 'true');
-  assert.equal(await page.getAttribute('#r-pressure', 'aria-pressed'), 'false');
-  await page.click('#r-temp');
-  await until(async () => (await inked(RED)) === 0, 'the line and its scale are gone');
-  const page_ = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['pressure', 'flow', 'temp', 'weight', 'grams', 'time'].map((n) => c.getPropertyValue(`--c-${n}`).trim()); });
-  assert.deepEqual(page_, [INK.pressure, INK.flow, INK.temp, INK.weight, INK.grams, INK.time], 'the page and the graph use the same colours');
+  await until(async () => Object.keys(await ends(page)).join() === 'flow,pressure', 'remembered');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="lines"]');
+  assert.equal(await page.getAttribute('#sheet [data-line="weight"]', 'aria-pressed'), 'false');
+  await page.click('#sheet [data-line="weight"]');
+  await until(async () => 'weight' in await ends(page), 'back');
+  const { INK } = await import('../js/palette.js');
+  const css = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['pressure', 'flow', 'temp', 'weight'].map((n) => c.getPropertyValue(`--c-${n}`).trim()); });
+  assert.deepEqual(css, [INK.pressure, INK.flow, INK.temp, INK.weight], 'the page and the graph use the same colours');
 });
 
-await scenario('everything fits, with room for a finger, on each size of tablet', { ghc: true }, async ({ page, mock }) => {
-  const check = async (label) => {
-    await noOverflow(page);
-    for (const sel of ['.name b', '#bean', '#r-weight .value', '#r-time .value', '#phase']) {
-      const b = await box(page, sel);
-      assert.ok(b.x >= 0 && b.x + b.width <= page.viewportSize().width, `${sel} inside the screen ${label}`);
+// Nothing on the main screen may lie on anything else, or leave the screen.
+const apart = async (page, label) => {
+  await noOverflow(page);
+  const bad = await page.evaluate(() => {
+    const words = ['#profile b', '#profile svg', '#status', '#group', '#water', '#scale', '#dye', '#power', '#settings', '#bean span', '#about', '#grinder span', '#grinder small', '#graph',
+      ...['grind', 'dose', 'yield', 'temp'].flatMap((id) => [`#${id} small`, `#${id} .value`, `#${id} .minus`, `#${id} .plus`]), '#tool-flush', '#tool-water', '#tool-steam', '#go',
+      '#when', '#older', '#newer', '#what', '#p-time', '#p-weight', '#setups h2', '#r-time', '#r-weight .value', '#r-weight small'];
+    const all = [...words.map((q) => [q, document.querySelector(q)]), ...[...document.querySelectorAll('.tile')].map((n, i) => [`tile ${i}`, n])]
+      .filter(([, n]) => n && n.offsetParent !== null && n.getClientRects().length).map(([q, n]) => {
+        const range = document.createRange(); range.selectNodeContents(n);
+        const b = n.matches('.value, small, b, h2, p, #status') ? range.getBoundingClientRect() : n.getBoundingClientRect(); // letters, not their boxes
+        const own = n.getBoundingClientRect();
+        return [q, Math.max(b.left, own.left), b.top, Math.min(b.right, own.right), b.bottom, b];
+      });
+    const out = [];
+    for (const [q, l, t, r, b] of all) if (l < -1 || t < -1 || r > innerWidth + 1 || b > innerHeight + 1) out.push(`${q} leaves the screen`);
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const [p, l, t, r, b] = all[i], [q, l2, t2, r2, b2] = all[j];
+      const [dx, dy] = [Math.min(r, r2) - Math.max(l, l2), Math.min(b, b2) - Math.max(t, t2)];
+      // letters have empty room above and below them, and the room left of the graph is its scale's
+      const graph = p === '#graph' || q === '#graph';
+      if (dx > (graph ? 45 : 1.5) && dy > (graph ? 12 : 9)) out.push(`${p} and ${q} overlap by ${Math.round(dx)}x${Math.round(dy)}`);
     }
-    const spans = await page.evaluate(() => ['#profile b', '#symbol', '#bean > span'].map((q) => document.querySelector(q).getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left, r.right]));
-    for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] >= spans[i - 1][1], `nothing overlaps in the glass ${label}`);
-    // the figures of a dial stay clear of the numerals beside them
-    const clear = await page.evaluate(() => ['#r-pressure', '#r-flow'].every((q) => {
-      const r = document.createRange(); r.selectNodeContents(document.querySelector(`${q} .value`)); const v = r.getBoundingClientRect();
-      return [...document.querySelectorAll(`${q} .num text`)].every((n) => { const b = n.getBoundingClientRect(); return b.right <= v.left || b.left >= v.right || b.bottom <= v.top || b.top >= v.bottom; });
-    }));
-    assert.ok(clear, `readings and numerals do not touch ${label}`);
-  };
+    return out;
+  });
+  assert.deepEqual(bad, [], label);
+};
+await scenario('everything fits, with room for a finger, on each size of tablet', { ghc: true, prepare: (mock) => { calShots(mock); setupShots(mock); } }, async ({ page, mock }) => {
+  await until(async () => (await page.locator('.tile').count()) === 4, 'four setups');
   for (const [width, height] of [[2048, 1536], [1366, 1024], [1280, 800], [1024, 768]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(80);
-    for (const sel of ['#dye', '#power', '#settings', '#profile', '#bean', '#grinder', '#grind .minus', '#dose .mid', '#temp .plus', '#r-temp', '#r-weight', '#r-flow', '#tool-steam']) {
-      const b = await box(page, sel);
-      assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${Math.round(b.width)}x${Math.round(b.height)} at ${width}`);
+    for (const sel of ['#dye', '#power', '#settings', '#profile', '#bean', '#grinder', '#grind .minus', '#dose .mid', '#temp .plus', '#tool-flush', '#tool-steam', '#older', '#newer', '.tile']) {
+      const b = await page.locator(sel).first().boundingBox();
+      assert.ok(b.width >= 43.9 && b.height >= 43.9, `${sel} ${Math.round(b.width)}x${Math.round(b.height)} at ${width}`);
     }
-    for (const id of ['grind', 'dose', 'yield', 'temp']) assert.ok(await page.locator(`#${id} .mid`).evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `#${id} fits at ${width}`);
-    assert.ok((await box(page, '.chart')).height > height * 0.3, `the graph has room at ${width}`);
-    await check(`at ${width}`);
+    await apart(page, `at ${width}`);
   }
   // names and numbers as long as they get
   mock.state.workflow.profile.title = 'Visualizer/아주 긴 이름의 프로파일 Extractamundo Dos! 저압 블루밍 (수정)';
   Object.assign(mock.state.beans[0], { roaster: '아주아주긴이름의로스터리'.repeat(3), name: '끝없이이어지는원두이름'.repeat(4) });
-  mock.state.workflow.context.targetYield = 250.5;
+  Object.assign(mock.state.workflow.context, { targetYield: 250.5, targetDoseWeight: 100, grinderModel: 'Mazzer Philos with very long burrs', grinderSetting: '12.25 + 3/4' });
   mock.state.scale.weight = 248.8;
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
-  await expectText(page, '#r-weight .value', /^248\.8/);
-  await check('with long names');
-  const [p, b] = [await box(page, '#profile'), await box(page, '#bean')];
-  assert.ok(p.x + p.width <= b.x, 'profile and bean do not overlap');
+  await expectText(page, '#scale b', '248.8 g');
+  await until(async () => (await page.locator('.tile').count()) === 4, 'setups again');
+  await apart(page, 'with long names');
   await page.screenshot({ path: path.join(out, 'long.png') });
+  mock.control.setMachineState('espresso');
+  await until(async () => (await pouring(page)) !== undefined, 'a shot runs', 8000);
+  mock.state.scale.weight = 148.8;
+  await expectText(page, '#r-weight .value', /^1\d\d\.\d$/);
+  await apart(page, 'during a shot, over 100 g');
+  await page.screenshot({ path: path.join(out, 'long-shot.png') });
+});
+
+// ---- past shots and setups ----
+await scenario('the last shot with the chosen bean and profile is shown; arrows lead to older ones and to the next', { ghc: true, prepare: (mock) => { calShots(mock); setupShots(mock); } }, async ({ page }) => {
+  await until(async () => (await mode(page)) === 'done', 'the last shot is drawn');
+  await expectText(page, '#when', /^Last shot, /);
+  await expectText(page, '#what', 'Dark Libre, Turbo Shot, grind 1.9');
+  await expectText(page, '#p-time .value', /^29\.\d$/);
+  const first = await ends(page);
+  await page.click('#older');
+  await expectText(page, '#what', "에스쇼콜라, Damian's LM Leva, grind 2.4");
+  await until(async () => (await mode(page)) === 'done', 'drawn');
+  assert.doesNotMatch(await text(page, '#when'), /Last/);
+  await page.click('#newer');
+  await until(async () => JSON.stringify(await ends(page)) === JSON.stringify(first), 'the same as before');
+  await page.click('#newer');
+  await expectText(page, '#when', 'Next shot');
+  await until(async () => (await mode(page)) === 'plan', 'its goals');
+  assert.equal(await page.isDisabled('#newer'), true);
+  await page.click('#older');
+  await expectText(page, '#when', /^Last shot/);
+});
+
+await scenario('one tap on a recent setup changes bean, profile, grinder, grind, dose, yield and temperature', { ghc: true, prepare: (mock) => { calShots(mock); setupShots(mock); } }, async ({ page, mock }) => {
+  await until(async () => (await page.locator('.tile').count()) === 4, 'four setups');
+  await page.screenshot({ path: path.join(out, 'setups.png') });
+  await page.locator('.tile').nth(1).click();
+  await expectText(page, '#profile b', "Damian's LM Leva");
+  await expectText(page, '#bean b', '에스쇼콜라');
+  await expectText(page, '#grind .value', '2.4');
+  await expectText(page, '#dose .value', /^18\.5/);
+  await expectText(page, '#yield .value', /^40\.0/);
+  await expectText(page, '#temp .value', /^90\.0/);
+  await until(() => mock.state.workflow.context.beanBatchId === 'batch-2' && mock.state.workflow.profile.steps[0].temperature === 90, 'on the machine');
+  await until(async () => (await page.locator('.tile').nth(1).getAttribute('aria-pressed')) === 'true', 'marked as in use');
+  assert.equal(await page.locator('.tile[aria-pressed="true"]').count(), 1);
+  await expectText(page, '#what', "에스쇼콜라, Damian's LM Leva, grind 2.4");
+});
+
+await scenario('a shot that cannot be read says so', { allowFailure: true, ghc: true, prepare: (mock) => { calShots(mock); setupShots(mock); mock.control.failNext(/shots\/u1/); } }, async ({ page }) => {
+  await expectText(page, '#what', 'This shot could not be loaded');
+  await expectText(page, '#p-time .value', '–');
+  await page.click('#older');
+  await expectText(page, '#what', /에스쇼콜라/);
 });
 
 await scenario('a profile with many steps is drawn whole', { ghc: true }, async ({ page, mock }) => {
@@ -1292,7 +1376,7 @@ await scenario('the bean list has the ones used last on top, then all others', {
 });
 
 await scenario('the chosen bean says how many days ago it was roasted', { prepare: roastedDaysAgo(9) }, async ({ page }) => {
-  await expectText(page, '#about', /Day 9/);
+  await expectText(page, '#about', 'COFFEE LIBRE, day 9');
 });
 
 await scenario('edits a bean from a long press, and another bean clears the last result', { ghc: true }, async ({ page, mock }) => {
@@ -1301,9 +1385,9 @@ await scenario('edits a bean from a long press, and another bean clears the last
   assert.equal(await page.inputValue('#bean-name'), 'Dark Libre');
   await page.selectOption('#bean-roast', 'Medium Dark');
   await page.click('#bean-save');
-  await expectText(page, '#about', 'Medium Dark');
+  await expectText(page, '#about', 'COFFEE LIBRE, Medium Dark');
   mock.control.setMachineState('espresso');
-  await until(async () => (await num(page, '#r-time .value')) > 0.5, 'a shot runs', 8000);
+  await until(async () => (await mode(page)) === 'running' && (await num(page, '#r-time .value')) > 0.5, 'a shot runs', 8000);
   mock.control.setMachineState('idle');
   await until(async () => (await mode(page)) === 'done', 'ended');
   await page.click('#bean');
@@ -1312,62 +1396,31 @@ await scenario('edits a bean from a long press, and another bean clears the last
   await until(async () => (await mode(page)) === 'plan', 'the result was the other bean\'s');
 });
 
-// ---- what only the Instrument Edition has ----
-const turned = (page, id) => page.locator(`#${id} .needle`).evaluate((n) => { const m = new DOMMatrix(getComputedStyle(n).transform); return Math.atan2(m.b, m.a) * 180 / Math.PI; });
-const apart = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
-
-await scenario('needles, pointer and ticks stand where the readings are', { ghc: true, speed: 1 }, async ({ page, mock }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+// ---- the figures at the ends of the lines ----
+await scenario('the figures at the ends of the lines are the readings, and never lie on each other', { ghc: true, speed: 2 }, async ({ page, mock }) => {
   mock.control.setMachineState('espresso');
-  for (const after of [2.5, 7]) {
-    await until(async () => (await num(page, '#r-time .value')) > after, `${after} s`, 12000);
-    const got = await page.evaluate(() => {
-      const turn = (id) => { const m = new DOMMatrix(getComputedStyle(document.querySelector(`#${id} .needle`)).transform); return Math.atan2(m.b, m.a) * 180 / Math.PI; };
-      const v = (id) => parseFloat(document.querySelector(`#${id} .value`).textContent);
-      return { p: v('r-pressure'), f: v('r-flow'), t: v('r-time'), g: v('r-weight'), deg: ['r-pressure', 'r-flow', 'r-time'].map(turn), lit: document.querySelectorAll('#r-weight .lit').length };
-    });
-    assert.ok(apart(got.deg[0], -135 + 270 * got.p / 12) < 1.2, `pressure ${got.p} at ${got.deg[0]}`);
-    assert.ok(apart(got.deg[1], -135 + 270 * got.f / 6) < 2.4, `flow ${got.f} at ${got.deg[1]}`);
-    assert.ok(apart(got.deg[2], 6 * got.t) < 0.4, `time ${got.t} at ${got.deg[2]}`);
-    assert.ok(Math.abs(got.lit - 36 * got.g / 36) <= 1.05, `${got.lit} ticks for ${got.g} g`);
-  }
-  // the pointer against the ruler: 92.8 between 92 and 93
-  const [at, a, b] = await page.evaluate(() => { const mid = (n) => { const r = n.getBoundingClientRect(); return r.left + r.width / 2; }; const t = [...document.querySelectorAll('#r-temp .ruler span')]; return [mid(document.querySelector('#r-temp .pointer')), mid(t[1]), mid(t[2])]; });
-  assert.ok(Math.abs((at - a) / (b - a) - 0.8) < 0.02, `pointer at ${(at - a) / (b - a)}`);
-});
-
-await scenario('the copper symbol belongs to the profile and stands still in every state', { ghc: true }, async ({ page, mock }) => {
-  const symbol = () => page.locator('#symbol').evaluate((n) => `${n.innerHTML}|${JSON.stringify(n.getBoundingClientRect())}`);
-  const first = await symbol();
-  assert.equal((first.match(/M[\d.]+ /g) ?? []).length, 22, '22 bars');
-  mock.control.setMachineState('espresso');
-  await expectText(page, '#phase', '프리인퓨전');
-  assert.equal(await symbol(), first, 'during the shot');
-  await until(async () => (await mode(page)) === 'done', 'the shot ended', 9000);
-  assert.equal(await symbol(), first, 'after it');
-  await page.click('#profile');
-  await page.click('#sheet .item:has-text("LM Leva")');
-  await page.click('#sheet .item:has-text("LM Leva")');
-  await until(async () => (await symbol()) !== first, 'another profile, another symbol');
-});
-
-await scenario('goals of different kinds are not joined by a line', { ghc: true }, async ({ page }) => {
-  // the column at 5 s, between 4 mL/s and 9 bar: only the faint divider of the steps, nothing drawn in full
-  const solid = await page.locator('#chart').evaluate((c) => {
-    const k = c.width / 1448, x = (77 + 1341 * 5 / 28) * k, y = (v) => c.height - (44 + 341 * v / 10) * k;
-    const d = c.getContext('2d').getImageData(Math.round(x - 4 * k), Math.round(y(8.8)), Math.round(8 * k), Math.round(y(4.2) - y(8.8))).data;
-    let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 190) n++; return n;
-  });
-  assert.equal(solid, 0);
+  let looks = 0;
+  await until(async () => {
+    const e = await ends(page);
+    const list = Object.values(e).sort((a, b) => a.y - b.y);
+    if (list.length === 4) {
+      looks++;
+      for (let i = 1; i < 4; i++) assert.ok(list[i].y - list[i].h / 2 >= list[i - 1].y + list[i - 1].h / 2 - 1.5, `clear of each other: ${JSON.stringify(e)}`);
+      for (const f of list) assert.ok(f.y >= 60 && f.y <= 632, 'in the plot');
+      assert.equal(e.temp.value, '92.8');
+    }
+    return (await num(page, '#r-time .value').catch(() => 0)) > 5;
+  }, 'five seconds of a shot', 15000);
+  assert.ok(looks > 15, `${looks} looks`);
 });
 
 await scenario('stop is only asked for until the machine has stopped', { ghc: true }, async ({ page, mock }) => {
   mock.control.setMachineState('espresso');
-  await until(async () => (await num(page, '#r-time .value')) > 1, 'the shot runs', 8000);
+  await until(async () => (await mode(page)) === 'running' && (await num(page, '#r-time .value')) > 1, 'the shot runs', 8000);
   let release; let asked = 0;
   await page.route(/\/machine\/state\/idle/, async (route) => { asked++; await new Promise((r) => { release = r; }); await route.continue(); });
   await page.click('#go');
-  await expectText(page, '#go', 'STOPPING');
+  await expectText(page, '#go', 'Stopping');
   await expectText(page, '#status b', 'Stopping');
   assert.equal(await page.isDisabled('#go'), true, 'not asked twice');
   assert.equal(await mode(page), 'running', 'and not called finished');
@@ -1376,16 +1429,16 @@ await scenario('stop is only asked for until the machine has stopped', { ghc: tr
   assert.equal(asked, 1);
   release();
   await until(async () => (await mode(page)) === 'done', 'the machine has stopped');
-  await expectText(page, '#phase', 'Stopped early');
+  await expectText(page, '#when', /^Last shot/);
   await expectText(page, '#status b', 'Ready');
 });
 
 await scenario('a refused stop can be asked for again', { ghc: true, allowFailure: true }, async ({ page, mock }) => {
   mock.control.setMachineState('espresso');
-  await until(async () => (await num(page, '#r-time .value')) > 1, 'the shot runs', 8000);
+  await until(async () => (await mode(page)) === 'running' && (await num(page, '#r-time .value')) > 1, 'the shot runs', 8000);
   mock.control.failNext(/machine\/state/);
   await page.click('#go');
-  await expectText(page, '#go', 'STOP');
+  await expectText(page, '#go', 'Stop');
   await until(async () => !(await page.isDisabled('#go')), 'ready to ask again');
   await page.click('#go');
   await until(() => mock.state.machine.state === 'idle', 'stopped');
@@ -1401,19 +1454,11 @@ await scenario('losing and finding the machine leaves one stream of readings', {
   assert.equal(new Set(before).size, before.length, 'one of each');
   for (let i = 0; i < 3; i++) {
     mock.control.setMachineConnected(false); await expectText(page, '#status b', 'Disconnected');
-    assert.equal(await page.getAttribute('#r-pressure', 'data-off'), 'true', 'no needle without a reading');
+    await expectText(page, '#group b', '–');
     mock.control.setMachineConnected(true); await expectText(page, '#status b', 'Ready');
   }
   await page.waitForTimeout(300);
   assert.deepEqual(open(), before);
-});
-
-await scenario('a reading outside a scale stops at its end and keeps its number', { ghc: true, peak: 13.4 }, async ({ page, mock }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  mock.control.setMachineState('espresso');
-  await until(async () => (await num(page, '#r-pressure .value')) > 12.2, 'above the dial', 9000);
-  assert.ok(apart(await turned(page, 'r-pressure'), 135) < 0.1);
-  assert.equal(await page.locator('#r-pressure .value').getAttribute('data-over'), 'high');
 });
 
 await browser.close();

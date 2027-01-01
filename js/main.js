@@ -1,5 +1,6 @@
 import { createApi } from './api.js';
 import { createStore } from './store.js';
+import { createHistory } from './history.js';
 import { mountUi } from './ui.js';
 import { createSheets } from './sheets.js';
 import { createProfileEditor } from './profile-editor.js';
@@ -8,11 +9,12 @@ import { copyTitle } from './profile-edit.js';
 import { createNumpad } from './numpad.js';
 import { dyeUrl } from './logic.js';
 
-const SKIN_NAME = 'Decent Trace Instrument';
+const SKIN_NAME = 'DE1 Trace Light';
 const params = new URLSearchParams(location.search);
 // `apiPort` exists for development against the mock; Decaid always serves its API on 8080.
 const api = createApi({ port: Number(params.get('apiPort')) || 8080 });
 const store = createStore(api);
+const history = createHistory(api, store);
 const root = document.getElementById('app');
 
 const openSettings = () => {
@@ -37,18 +39,21 @@ const openDye = () => {
 const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
 
 // Which readings are drawn in the graph. Remembered on this device only.
-const LINES_KEY = 'decent-trace-instrument-lines';
+const LINES_KEY = 'de1-trace-light-lines';
 const lines = {
-  shown: { pressure: true, flow: true, temp: false, weight: false },
+  shown: { pressure: true, flow: true, temp: true, weight: true },
+  changed: () => {},
+  subscribe(fn) { this.changed = fn; },
   toggle(name) {
     this.shown[name] = !this.shown[name];
     try { localStorage.setItem(LINES_KEY, JSON.stringify(this.shown)); } catch { /* private mode: not remembered */ }
+    this.changed();
   },
 };
 try {
   const saved = JSON.parse(localStorage.getItem(LINES_KEY));
   for (const name of Object.keys(lines.shown)) if (typeof saved?.[name] === 'boolean') lines.shown[name] = saved[name];
-} catch { /* keep the two */ }
+} catch { /* keep all */ }
 
 const pad = createNumpad(root.querySelector('#pad'));
 const editor = createProfileEditor(root.querySelector('#editor'), store, pad);
@@ -66,7 +71,7 @@ const editProfile = (id, copy) => {
   };
   if (!simpleEditor.open(from)) editor.open(from);
 };
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, onEditProfile: editProfile, onAutoCal: openAutoCal, pad });
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, onEditProfile: editProfile, onAutoCal: openAutoCal, pad, lines });
 // A shot begins at the machine whenever the user likes. A list or a value still open then gives way to it;
 // a form being filled in, or a profile being edited, stays.
 const makeWay = () => {
@@ -75,10 +80,11 @@ const makeWay = () => {
   pad.close();
   sheets.close();
 };
-mountUi(root, store, lines, {
+mountUi(root, store, history, lines, {
   onShotStart: makeWay,
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,
+  onLines: () => sheets.linesMenu(),
   onEditValue: sheets.valueForm,
   onTool: sheets.toolPanel,
   onPickProfile: sheets.pickProfile,
@@ -91,6 +97,7 @@ mountUi(root, store, lines, {
 async function boot() {
   try {
     await store.load();
+    history.load();
   } catch {
     root.querySelector('#status b').textContent = 'Cannot reach Decaid';
     root.querySelector('#status').dataset.tone = 'off';
