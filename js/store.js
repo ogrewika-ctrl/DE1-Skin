@@ -38,7 +38,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) fn(state); };
   let combos = {};
-  let batchOwner = new Map(); // batch id → bean id, older batches too
+  const bags = new Map();  // bean id → its bags (Decaid: batches), the one changed last first
+  let touchedAt = 0;
   let steamMemory = null;
   let tracker = createPhaseTracker([]);
   let shotStart = null;    // time of the first pour sample of the running shot
@@ -86,13 +87,32 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     const base = profileTemperature(match?.profile);
     const now = profileTemperature(workflow.profile);
     state.tempDelta = base !== null && now !== null ? round(now - base, 0.1) : 0;
-    state.beanId = state.beans.find((b) => b.batchId && b.batchId === workflow.context.beanBatchId)?.id ?? null;
+    const { beanBatchId, coffeeName, coffeeRoaster } = workflow.context;
+    const bean = beanBatchId
+      ? state.beans.find((b) => bags.get(b.id)?.some((bag) => bag.id === beanBatchId))
+      : coffeeName && state.beans.find((b) => !b.batchId && b.roaster === coffeeRoaster && beanContext(b).coffeeName === coffeeName); // a bean without a bag goes by its name
+    if (bean && beanBatchId && bean.batchId !== beanBatchId) Object.assign(bean, bagFields(bags.get(bean.id).find((bag) => bag.id === beanBatchId)));
+    state.beanId = bean?.id ?? null;
     state.steamOn = isSteamOn(workflow.steamSettings);
   }
 
   async function refetch() {
     try { adopt(await api.get('/workflow')); followFlowCal({ known: true }); } catch { /* keep what we have */ }
     emit();
+  }
+
+  // Something else may have changed the workflow while this screen was away. A value still on its way here comes first.
+  async function resync() {
+    const busy = () => pending || inflight;
+    if (!state.ready || busy()) return;
+    try { const wf = await api.get('/workflow'); if (busy()) return; adopt(wf); followFlowCal({ known: true }); emit(); } catch { /* keep what we have */ }
+  }
+
+  // Decaid puts the machine to sleep after a while without use; touches on a skin count only when it is told of them.
+  function touched() {
+    if (!state.connected || state.machine.state === 'sleeping' || Date.now() - touchedAt < 60_000) return;
+    touchedAt = Date.now();
+    api.post('/machine/heartbeat').catch(() => {});
   }
 
   function sendWorkflow(patch) {
@@ -135,6 +155,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     return sendWorkflow(patch);
   }
 
+  const heatFits = (profile) => profile.steps.every((s) => typeof s.temperature !== 'number' || (s.temperature >= TEMP_MIN && s.temperature <= TEMP_MAX));
+
   function adjust(field, dir) {
     if (!state.workflow) return;
     const c = context();
@@ -144,9 +166,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (baseTemp === null) return;
       const from = baseProfile() ? state.tempDelta : 0;
       const delta = round(from + dir * STEPS.temp, 0.1);
-      const shown = baseTemp + delta;
-      if (shown < TEMP_MIN || shown > TEMP_MAX) return;
       const next = baseProfile() ? shiftProfile(base, delta) : shiftProfile(base, dir * STEPS.temp);
+      if (!heatFits(next)) return;
       if (baseProfile()) state.tempDelta = delta;
       state.workflow.profile = next;
       queue({ profile: next });
@@ -184,6 +205,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (from === null) return false;
       const delta = round(n - from, 0.1);
       const next = shiftProfile(base ?? state.workflow.profile, delta);
+      if (!heatFits(next)) return false;
       if (base) state.tempDelta = delta;
       state.workflow.profile = next;
       queue({ profile: next });
@@ -229,12 +251,15 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     emit();
   }
 
+  // 0 switches the stop at a weight off: the weight of the profile before must not stay in force.
+  const goalWeight = (profile) => Number(profile?.target_weight) || 0;
+
   async function selectProfile(id) {
     const entry = state.profiles.find((p) => p.id === id);
     if (!entry) return;
     const remembered = recall(state.beanId, entry.profile);
     const tempDelta = remembered?.tempDelta ?? 0;
-    const ctx = remembered?.context ?? (entry.profile.target_weight > 0 ? { targetYield: entry.profile.target_weight } : {});
+    const ctx = remembered?.context ?? { targetYield: goalWeight(entry.profile) };
     clearShot();
     await choose({ profile: shiftProfile(entry.profile, tempDelta), context: ctx });
   }
@@ -245,7 +270,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     const entry = state.profiles.find((p) => p.id === profileId);
     if (!bean || !entry) return;
     if (beanId !== state.beanId || profileId !== state.profileId) clearShot();
-    if (await choose({ profile: shiftProfile(entry.profile, tempDelta), context: { ...beanContext(bean), ...values } })) rememberBean(beanId);
+    const burrs = values.grinderId && values.grinderId !== context().grinderId ? { grinderBurrs: null } : {};
+    if (await choose({ profile: shiftProfile(entry.profile, tempDelta), context: { ...beanContext(bean), ...burrs, ...values } })) rememberBean(beanId);
   }
 
   async function selectBean(id) {
@@ -278,6 +304,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     const inPlace = Boolean(current) && !copy && !current.isDefault; // a new name then renames it
     try {
       await flushPending();
+      const inUse = sourceId === state.profileId;
+      const shift = inUse ? state.tempDelta : 0; // the editor opened with this already added
       const rec = inPlace
         ? await api.put(`/profiles/${current.id}`, { profile })
         : await api.post('/profiles', { profile, parentId: current?.id ?? null });
@@ -292,8 +320,11 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (inPlace) state.profiles[state.profiles.indexOf(current)] = entry; // the id changes with the content
       else state.profiles.push(entry);
       if (inPlace && !sameName) renameFlowCal(current.title, profile.title);
+      if (inPlace) await carryCombos(current.title, profile.title, shift);
+      const remembered = inUse ? null : recall(state.beanId, current?.profile);
+      const weight = goalWeight(profile) !== goalWeight(current?.profile) || (!inUse && !remembered) ? { targetYield: goalWeight(profile) } : {};
       clearShot();
-      const sent = await choose({ profile: entry.profile });
+      const sent = await choose({ profile: entry.profile, context: { ...remembered?.context, ...weight } });
       return sent ? { ok: true } : { error: '프로파일은 저장했지만 머신에 적용하지 못했습니다. 목록에서 다시 골라 주세요.' };
     } catch (err) {
       return { error: `프로파일을 저장하지 못했습니다.${err?.status === 400 ? ' 값이 똑같은 다른 프로파일이 이미 있을 수 있습니다.' : ''}` };
@@ -330,7 +361,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function selectGrinder(id) {
     const g = state.grinders.find((x) => x.id === id);
     if (!g) return;
-    await choose({ context: { grinderId: g.id, grinderModel: g.model } });
+    await choose({ context: { grinderId: g.id, grinderModel: g.model, ...(g.id === context().grinderId ? {} : { grinderBurrs: null }) } });
   }
 
   const status = () => {
@@ -363,13 +394,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     if (state.machine.state === 'idle') return requestState('sleeping');
   }
 
-  // One value of flush, hot water or steam. Returns false, changing nothing, when it is not usable.
+  // One value of flush, hot water or steam. Returns false, changing nothing, when it is not usable, and null when it could not be saved.
   async function setTool(kind, id, raw) {
     const tool = TOOLS[kind];
     const value = toolValue(kind, id, raw);
     if (!state.workflow || !tool || value === null) return false;
     await flushPending();
-    return sendWorkflow({ [tool.key]: { ...(state.workflow[tool.key] ?? {}), [id]: value } });
+    return (await sendWorkflow({ [tool.key]: { ...(state.workflow[tool.key] ?? {}), [id]: value } })) || null;
   }
 
   // Start it from idle, or stop it when it is the thing running.
@@ -476,10 +507,12 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
 
   // Beans live in Decaid's own list, the one DYE2 edits too, so an entry made on either side shows on the other.
   const toBean = (bean, batch) => ({
-    id: bean.id, roaster: bean.roaster, name: bean.name, roast: roastLabel(batch?.roastLevel),
-    roastDate: batch?.roastDate ? String(batch.roastDate).slice(0, 10) : null,
-    country: bean.country ?? '', processing: bean.processing ?? '', batchId: batch?.id ?? null,
+    id: bean.id, roaster: bean.roaster, name: bean.name, country: bean.country ?? '', processing: bean.processing ?? '', ...bagFields(batch),
   });
+  const bagFields = (batch) => ({
+    roast: roastLabel(batch?.roastLevel), roastDate: batch?.roastDate ? String(batch.roastDate).slice(0, 10) : null, batchId: batch?.id ?? null,
+  });
+  const keepBag = (beanId, batch) => bags.set(beanId, [batch, ...(bags.get(beanId) ?? []).filter((b) => b.id !== batch.id)]);
   const text = (v) => String(v ?? '').trim() || null;
   const beanFields = ({ roaster, name, country, processing }) => ({ roaster, name, country: text(country), processing: text(processing) });
   const batchFields = ({ roast, roastDate }) => ({ roastLevel: roastValue(roast), roastDate: roastDate ? `${roastDate}T00:00:00Z` : null });
@@ -487,9 +520,12 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   async function addBean(entry) {
     try {
       const bean = await api.post('/beans', beanFields(entry));
-      const batch = await api.post(`/beans/${bean.id}/batches`, batchFields(entry));
+      // the bean is there now: without its bag it is still shown, or registering it again would make a second one
+      const batch = await api.post(`/beans/${bean.id}/batches`, batchFields(entry)).catch(() => null);
+      if (batch) keepBag(bean.id, batch);
       state.beans.push(toBean(bean, batch));
       await selectBean(bean.id);
+      if (!batch) notify('원두는 등록했지만 배전도와 로스팅 날짜를 저장하지 못했습니다. 원두를 길게 눌러 "수정"에서 다시 저장해 주세요.');
     } catch { notify('원두를 등록하지 못했습니다.'); }
   }
 
@@ -499,6 +535,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     try {
       const saved = await api.put(`/beans/${id}`, beanFields(entry));
       const batch = bean.batchId ? await api.put(`/bean-batches/${bean.batchId}`, batchFields(entry)) : await api.post(`/beans/${id}/batches`, batchFields(entry));
+      keepBag(id, batch);
       Object.assign(bean, toBean(saved, batch));
       if (state.beanId === id) await sendWorkflow({ context: beanContext(bean) });
       else emit();
@@ -569,8 +606,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   }
   const asIds = (v) => (Array.isArray(v?.ids) ? v.ids.filter((id) => typeof id === 'string') : []);
   // The bean a shot was pulled with: by its batch, or by its name when that is gone.
-  const beanOf = (c = {}) => state.beans.find((b) => b.batchId && b.batchId === c.beanBatchId)
-    ?? state.beans.find((b) => b.id === batchOwner.get(c.beanBatchId))
+  const beanOf = (c = {}) => state.beans.find((b) => c.beanBatchId && bags.get(b.id)?.some((bag) => bag.id === c.beanBatchId))
     ?? state.beans.find((b) => c.coffeeName && b.roaster === c.coffeeRoaster && (b.name === c.coffeeName || beanContext(b).coffeeName === c.coffeeName));
   const profileLike = (profile) => currentAmong(state.profiles.filter((p) => p.title === profile?.title), profile);
 
@@ -584,14 +620,27 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     saveRecent();
   }
 
+  // The stored values may not have been readable earlier. Never write over them unseen.
+  async function combosReady() {
+    if (combosLoaded) return true;
+    const stored = await readKv('combos');
+    if (!stored.ok) return false;
+    combos = { ...asObject(stored.value), ...combos };
+    combosLoaded = true;
+    return true;
+  }
   async function saveCombo() {
     combos[comboKey(state.beanId, profileTitle())] = makeCombo(state);
-    if (!combosLoaded) {
-      // The stored values could not be read earlier. Never write over them unseen.
-      const stored = await readKv('combos');
-      if (!stored.ok) return;
-      combos = { ...asObject(stored.value), ...combos };
-      combosLoaded = true;
+    if (await combosReady()) api.post(`/store/${NS}/combos`, combos).catch(() => {});
+  }
+  // What was remembered with a profile goes with it to its new name, and the temperature that is now part of its steps is taken off.
+  async function carryCombos(from, to, shift) {
+    if ((from === to && !shift) || !(await combosReady())) return;
+    const shared = state.profiles.some((p) => p.title === from);
+    for (const [key, combo] of Object.entries(combos)) {
+      if (!key.endsWith(`|${from}`)) continue;
+      if (from !== to && !shared) delete combos[key];
+      combos[key.slice(0, -from.length) + to] = { ...combo, tempDelta: round((combo.tempDelta ?? 0) - shift, 0.1) };
     }
     api.post(`/store/${NS}/combos`, combos).catch(() => {});
   }
@@ -775,8 +824,8 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     ]);
     state.profiles = (profiles ?? []).map(toEntry);
     const batches = await Promise.all((beans ?? []).map((b) => safe(api.get(`/beans/${b.id}/batches`), [])));
-    state.beans = (beans ?? []).map((b, i) => toBean(b, (batches[i] ?? []).at(-1)));
-    batchOwner = new Map(state.beans.flatMap((b, i) => (batches[i] ?? []).map((batch) => [batch.id, b.id])));
+    (beans ?? []).forEach((b, i) => bags.set(b.id, batches[i] ?? []));
+    state.beans = (beans ?? []).map((b) => toBean(b, bags.get(b.id)[0]));
     state.grinders = (grinders ?? []).map((g) => ({ id: g.id, model: g.model, step: g.settingSmallStep ?? 0.5 }));
     combos = asObject(combosStored.value);
     combosLoaded = combosStored.ok;
@@ -800,7 +849,13 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     }
 
     readCalStore().then(readFlowCal).then(() => followFlowCal());
-    closers.push(api.stream('/machine/snapshot', onSnapshot, (s) => { state.apiUp = s === 'open'; emit(); }));
+    let lost = false;
+    closers.push(api.stream('/machine/snapshot', onSnapshot, (s) => {
+      state.apiUp = s === 'open';
+      if (state.apiUp && lost) resync();
+      lost = !state.apiUp;
+      emit();
+    }));
     closers.push(api.stream('/scale/snapshot', (msg) => {
       if ('status' in msg) state.scale.connected = msg.status === 'connected';
       else if ('weight' in msg) { state.scale.connected = true; state.scale.weight = msg.weight; state.scale.weightFlow = msg.weightFlow ?? null; settle(); }
@@ -828,7 +883,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
   return {
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    load, close, clearShot, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder, useSetup, beanOf, profileLike, profileTitle,
+    load, close, clearShot, resync, touched, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder, useSetup, beanOf, profileLike, profileTitle,
     start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, readFlowCal, saveFlowCal, clearFlowCal, flowShots, flowShot, nextCharging, calibrateTank, resetTank, setRefill,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };

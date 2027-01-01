@@ -519,7 +519,7 @@ await scenario('settings offers the dashboard when the settings plugin is missin
   await expectText(page, '#sheet [data-act="dashboard"]', /대시보드/);
   assert.equal(await page.locator('#sheet [data-act="settings"]').count(), 0);
   await page.click('#sheet [data-act="dashboard"]');
-  await expectText(page, '#sheet', /Decaid 앱 안에서만/);
+  await expectText(page, '#notice', /Decaid 앱 안에서만/);
   assert.equal(page.url(), url);
 });
 
@@ -699,7 +699,7 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   await page.fill('#ed-title', '내 터보');
   await page.click('#ed-ok');
   await expectText(page, '#profile b', '내 터보');
-  assert.equal(await page.locator('#editor').isHidden(), true);
+  await until(() => page.locator('#editor').isHidden(), 'closed once it is stored'); // the name changes before the answer is in
   const saved = mock.state.workflow.profile;
   assert.equal(saved.steps.length, 3);
   assert.deepEqual([saved.steps[1].pressure, saved.steps[1].transition, saved.steps[1].sensor], [6, 'smooth', 'water']);
@@ -1459,6 +1459,57 @@ await scenario('losing and finding the machine leaves one stream of readings', {
   }
   await page.waitForTimeout(300);
   assert.deepEqual(open(), before);
+});
+
+// ---- faults found in a check of the whole skin ----
+await scenario('a late answer does not put its panel over what was opened meanwhile', {}, async ({ page }) => {
+  await page.route('**/api/v1/workflow', async (route) => { await new Promise((r) => setTimeout(r, 700)); await route.continue(); });
+  await page.click('#tool-steam');
+  await page.click('#tool-heater');
+  await page.click('#sheet [data-act="cancel"]');
+  await openBeanForm(page);
+  await page.fill('#bean-name', '구지');
+  await page.waitForTimeout(1300);
+  assert.equal(await page.inputValue('#bean-name'), '구지');
+});
+
+await scenario('a failure is said where it can be read: over the keypad and the sleep screen', { allowFailure: true }, async ({ page, mock }) => {
+  await page.click('#tool-steam');
+  mock.control.failNext(/\/workflow$/);
+  await page.click('#tool-targetTemperature');
+  await pad(page, '155');
+  await expectText(page, '#pad', /저장하지 못했습니다/);
+  const over = (sel) => page.evaluate((s) => Number(getComputedStyle(document.querySelector('#notice')).zIndex) > Number(getComputedStyle(document.querySelector(s)).zIndex), sel);
+  assert.ok(await over('#pad') && await over('#saver'));
+});
+
+await scenario('editing a bean keeps a roast level this skin does not list', { prepare: (mock) => { mock.state.batches[0].roastLevel = 'Omni'; } }, async ({ page, mock }) => {
+  await hold(page, '#bean');
+  await page.click('#sheet [data-act="edit"]');
+  assert.equal(await page.inputValue('#bean-roast'), 'Omni');
+  await page.fill('#bean-country', '케냐');
+  await page.click('#bean-save');
+  await until(() => mock.state.beans[0].country === '케냐', 'the bean is saved');
+  assert.match(mock.state.batches[0].roastLevel, /omni/i);
+});
+
+await scenario('a touch on the screen reaches Decaid as a sign of use', {}, async ({ page, mock }) => {
+  await page.click('#profile');
+  await until(() => mock.state.heartbeats === 1, 'the sign of use');
+});
+
+await scenario('leaving for the dashboard works again after coming back over port 3000', {}, async ({ page }) => {
+  // The app as it behaves then: the first request after the detour is dropped, one after a fresh load is taken.
+  await page.addInitScript(() => {
+    window.__DECENT_HOST__ = {};
+    window.decentApp = { exitToDashboard: () => { if (performance.getEntriesByType('navigation')[0].type === 'reload') document.title = 'left'; } };
+  });
+  await page.goto(page.url());
+  await page.waitForSelector('#app[data-ready="true"]');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="dashboard"]');
+  await expectText(page, '#notice', /나가는 중/);
+  await until(async () => (await page.title().catch(() => '')) === 'left', 'the app took the second request', 8000);
 });
 
 await browser.close();

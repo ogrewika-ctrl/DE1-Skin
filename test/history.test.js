@@ -188,3 +188,21 @@ test('without any shot there is nothing to page to', async (t) => {
   assert.equal(history.view().kind, 'next');
   assert.deepEqual([history.canPage(1), history.canPage(-1), history.setups()], [false, false, []]);
 });
+
+test('a setup with another grinder does not keep the burrs of the one before, and uses the newest bag of its bean', async (t) => {
+  const mock = await startMock({ port: 0, skinPort: null });
+  mock.state.grinders.push({ id: 'grinder-9', model: 'Other', archived: false });
+  mock.state.workflow.context.grinderBurrs = 'SSP';
+  const old = mock.state.batches.find((b) => b.id === 'batch-2');
+  mock.state.batches.push({ ...old, id: 'batch-2-new', updatedAt: 99 });
+  const api = createApi({ host: '127.0.0.1', port: mock.port, fetch, WebSocket });
+  const store = createStore(api, { debounceMs: 20 });
+  t.after(async () => { store.close(); await mock.close(); });
+  await store.load();
+  assert.equal(store.beanOf({ beanBatchId: 'batch-2' }).id, old.beanId, 'a shot from an older bag still finds its bean');
+  await store.useSetup({ beanId: old.beanId, profileId: store.state.profiles[0].id, context: { grinderId: 'grinder-9', grinderModel: 'Other' } });
+  const c = mock.state.workflow.context;
+  assert.equal(c.grinderId, 'grinder-9');
+  assert.equal(c.grinderBurrs ?? null, null);
+  assert.equal(c.beanBatchId, 'batch-2-new');
+});
