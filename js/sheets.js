@@ -244,7 +244,7 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
       <div class="grid2"><label>로스터리<input id="bean-roaster" type="text" autocomplete="off" value="${esc(bean?.roaster)}"></label>
       <label>원두명<input id="bean-name" type="text" autocomplete="off" value="${esc(bean?.name)}"></label>
       <label>배전도<select id="bean-roast"><option value="">선택 안 함</option>${
-        ROAST_LEVELS.map((r) => `<option${r === bean?.roast ? ' selected' : ''}>${r}</option>`).join('')
+        [...ROAST_LEVELS, ...(bean?.roast && !ROAST_LEVELS.includes(bean.roast) ? [bean.roast] : [])].map((r) => `<option${r === bean?.roast ? ' selected' : ''}>${esc(r)}</option>`).join('')
       }</select></label>
       <label>로스팅 날짜<input id="bean-date" type="date" value="${esc(bean?.roastDate ?? '')}"></label>
       <label>산지<input id="bean-country" type="text" autocomplete="off" placeholder="예: 에티오피아" value="${esc(bean?.country)}"></label>
@@ -354,6 +354,7 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
     panel.querySelector('#viz-save').addEventListener('click', async () => {
       const res = await store.saveVisualizer({ auto, username: panel.querySelector('#viz-user').value, password: panel.querySelector('#viz-pass').value });
+      if (!panel.isConnected) { if (!res.ok) store.say(res.error); return; } // something else is open by now
       if (res.ok) return close();
       const note = panel.querySelector('#viz-note');
       if (note) note.textContent = res.error;
@@ -377,14 +378,15 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
       <div class="row">${ghc ? '' : '<button type="button" class="btn" id="tool-run">지금 시작</button>'}<button type="button" class="btn primary" data-act="cancel">닫기</button></div>`);
     panel.querySelector('[data-act="cancel"]').addEventListener('click', close);
     panel.querySelector('#tool-run')?.addEventListener('click', () => { close(); store.runTool(kind); });
-    panel.querySelector('#tool-heater')?.addEventListener('click', async () => { await store.toggleSteam(); toolPanel(kind); });
+    panel.querySelector('#tool-heater')?.addEventListener('click', async () => { await store.toggleSteam(); if (panel.isConnected) toolPanel(kind); });
     for (const f of tool.fields) {
       panel.querySelector(`#tool-${f.id}`).addEventListener('click', () => pad.open({
         title: `${tool.title} ${f.label} (${f.unit.trim()})`, hint: `${f.min}–${f.max}`, step: f.step, decimal: f.digits > 0,
         value: kind === 'steam' && f.id === 'targetTemperature' && !heater ? '150' : Number(data[f.id] ?? 0).toFixed(f.digits),
         onSave: async (v) => {
-          if (!(await store.setTool(kind, f.id, v))) return `${f.min}–${f.max} 사이로 입력해 주세요.`;
-          toolPanel(kind); // show the saved values
+          const saved = await store.setTool(kind, f.id, v);
+          if (!saved) return saved === false ? `${f.min}–${f.max} 사이로 입력해 주세요.` : '저장하지 못했습니다. 잠시 뒤 다시 해 주세요.';
+          if (panel.isConnected) toolPanel(kind); // show the saved values
           return true;
         },
       }));
@@ -393,7 +395,7 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
 
   const grinderStep = (s) => s.grinders.find((g) => g.id === s.workflow.context?.grinderId)?.step ?? 0.5;
   const FIELDS = {
-    temp: { title: '온도 (°C)', error: '0–105 사이의 숫자를 입력해 주세요.', hint: '0–105 사이의 숫자', step: () => 0.5, read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
+    temp: { title: '온도 (°C)', error: '모든 단계가 0–105°C 안에 들어야 합니다.', hint: '0–105 사이의 숫자', step: () => 0.5, read: (s) => profileTemperature(s.workflow.profile)?.toFixed(1) ?? '' },
     grind: { title: '분쇄도', error: '값을 입력해 주세요.', hint: '그라인더 눈금 그대로', step: grinderStep, read: (s) => s.workflow.context?.grinderSetting ?? '' },
     dose: { title: '원두량 (g)', error: '0–100 사이의 숫자를 입력해 주세요.', hint: '0–100 사이의 숫자', step: () => 0.1, read: (s) => (s.workflow.context?.targetDoseWeight ?? 0).toFixed(1) },
     yield: { title: '추출무게 (g)', error: '숫자를 입력해 주세요.', hint: '숫자. 0이면 저울 자동 정지를 끕니다', step: () => 0.5, read: (s) => (s.workflow.context?.targetYield ?? 0).toFixed(1) },

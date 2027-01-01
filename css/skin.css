@@ -155,7 +155,7 @@ button.glass:active, .bean:active, .go:active, .panel .item:active, .panel .btn:
 .go:disabled { opacity: .45; }
 
 /* ---- notice ---- */
-.notice { position: fixed; left: 50%; bottom: calc(var(--u) * 9); transform: translateX(-50%); max-width: 70vw; padding: calc(var(--u) * 1) calc(var(--u) * 1.8); border-radius: 99vw; background: rgba(20, 24, 34, .88); border: 1px solid var(--glass-edge); font-size: calc(var(--u) * 1.3); z-index: 30; }
+.notice { position: fixed; left: 50%; bottom: calc(var(--u) * 9); transform: translateX(-50%); max-width: 70vw; padding: calc(var(--u) * 1) calc(var(--u) * 1.8); border-radius: 99vw; background: rgba(20, 24, 34, .88); border: 1px solid var(--glass-edge); font-size: calc(var(--u) * 1.3); z-index: 50; /* above the keypad and the sleep screen */ pointer-events: none; }
 [hidden] { display: none !important; }
 
 /* ---- sheets (pickers, dialogs, menus) ---- */

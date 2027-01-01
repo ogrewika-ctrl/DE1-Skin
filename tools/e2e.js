@@ -771,6 +771,43 @@ await scenario('offers Streamline from a long press on settings', {}, async ({ p
   await expectText(page, '#notice', /Decaid 앱 안에서만/);
 });
 
+await scenario('a late answer does not put its panel over what was opened meanwhile', {}, async ({ page }) => {
+  await page.route('**/api/v1/workflow', async (route) => { await new Promise((r) => setTimeout(r, 700)); await route.continue(); });
+  await page.click('#tool-steam');
+  await page.click('#tool-heater');
+  await page.click('#sheet [data-act="cancel"]');
+  await page.click('#beans [data-add]');
+  await page.fill('#bean-name', '구지');
+  await page.waitForTimeout(1300);
+  assert.equal(await page.inputValue('#bean-name'), '구지');
+});
+
+await scenario('a failure is said where it can be read: over the keypad and the sleep screen', { allowFailure: true }, async ({ page, mock }) => {
+  await page.click('#tool-steam');
+  mock.control.failNext(/\/workflow$/);
+  await page.click('#tool-targetTemperature');
+  await pad(page, '155');
+  await expectText(page, '#pad', /저장하지 못했습니다/);
+  const over = (sel) => page.evaluate((s) => Number(getComputedStyle(document.querySelector('#notice')).zIndex) > Number(getComputedStyle(document.querySelector(s)).zIndex), sel);
+  assert.ok(await over('#pad') && await over('#saver'));
+});
+
+await scenario('editing a bean keeps a roast level this skin does not list', { prepare: (mock) => { mock.state.batches[0].roastLevel = 'Omni'; } }, async ({ page, mock }) => {
+  await hold(page, '#beans .bean.on');
+  await page.click('#sheet [data-act="edit"]');
+  assert.equal(await page.inputValue('#bean-roast'), 'Omni');
+  await page.fill('#bean-country', '케냐');
+  await page.click('#bean-save');
+  await until(() => mock.state.beans[0].country === '케냐', 'the bean is saved');
+  assert.match(mock.state.batches[0].roastLevel, /omni/i);
+});
+
+await scenario('a touch on the screen reaches Decaid as a sign of use', {}, async ({ page, mock }) => {
+  await expectText(page, '#status b', '준비됨');
+  await page.click('#profile');
+  await until(() => mock.state.heartbeats === 1, 'the sign of use');
+});
+
 await scenario('leaving for the dashboard works again after coming back over port 3000', {}, async ({ page }) => {
   // The app as it behaves then: the first request after the detour is dropped, one after a fresh load is taken.
   await page.addInitScript(() => {

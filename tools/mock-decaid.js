@@ -74,6 +74,7 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
   state.scans = 0;
   state.plugins = [{ id: 'visualizer.reaplugin', loaded: true }, ...(settingsPlugin ? [{ id: 'settings.reaplugin', loaded: true }] : []), ...(dyePlugin ? [{ id: 'dye2.reaplugin', loaded: true }] : [])];
   const fail = [];
+  let touched = 1000; // stands in for the time a bag was changed
   const sockets = { snapshot: new Set(), scale: new Set(), devices: new Set(), water: new Set() };
   const send = (set, msg) => { const s = JSON.stringify(msg); for (const ws of set) if (ws.readyState === 1) ws.send(s); };
 
@@ -178,6 +179,7 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       const shot = state.shots.find((x) => x.id === decodeURIComponent(m[1]));
       return shot ? [200, shot] : [404, { error: 'not found' }];
     }
+    if (p === '/machine/heartbeat' && method === 'POST') { state.heartbeats = (state.heartbeats ?? 0) + 1; return [200, { timeout: 1800 }]; }
     if (p === '/machine/calibration') {
       if (!state.machine.connected) return [503, { error: 'machine not connected' }];
       if (method === 'GET') return [200, { flowMultiplier: state.flowCal }];
@@ -198,11 +200,11 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
       const b = state.beans.find(x => x.id === m[1]); if (!b) return [404, {}]; Object.assign(b, body); return [200, b];
     }
     if ((m = p.match(/^\/beans\/([^/]+)\/batches$/))) {
-      if (method === 'GET') return [200, visible(state.batches.filter(x => x.beanId === m[1]), url)];
-      if (method === 'POST') { const b = { id: randomUUID(), beanId: m[1], archived: false, ...body }; state.batches.push(b); return [201, b]; }
+      if (method === 'GET') return [200, visible(state.batches.filter(x => x.beanId === m[1]), url).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))]; // the one changed last comes first, as in Decaid
+      if (method === 'POST') { const b = { id: randomUUID(), beanId: m[1], archived: false, updatedAt: ++touched, ...body }; state.batches.push(b); return [201, b]; }
     }
     if ((m = p.match(/^\/bean-batches\/([^/]+)$/)) && method === 'PUT') {
-      const b = state.batches.find(x => x.id === m[1]); if (!b) return [404, {}]; Object.assign(b, body); return [200, b];
+      const b = state.batches.find(x => x.id === m[1]); if (!b) return [404, {}]; Object.assign(b, body, { updatedAt: ++touched }); return [200, b];
     }
     if (p === '/grinders' && method === 'GET') return [200, visible(state.grinders, url)];
     if (p === '/grinders' && method === 'POST') {

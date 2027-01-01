@@ -907,3 +907,144 @@ test('as long as the machine has not said what it is doing, its calibration is n
   tell({ timestamp: new Date().toISOString(), state: { state: 'idle', substate: 'idle' } });
   await until(() => mock.state.flowCal === 0.8);
 });
+
+// ---- found in the check of the whole skin ----
+test('of several bags of a bean the one changed last counts, and the one in use when it is another', async (t) => {
+  const before = (mock) => mock.state.batches.push(
+    { id: 'june', beanId: 'bean-2', roastLevel: 'light', roastDate: '2026-06-01T00:00:00Z', archived: false, updatedAt: 1 },
+    { id: 'december', beanId: 'bean-2', roastLevel: 'dark', roastDate: '2026-12-01T00:00:00Z', archived: false, updatedAt: 2 });
+  const { store, mock } = await setup(t, { before });
+  await store.selectBean('bean-2');
+  assert.equal(mock.state.workflow.context.beanBatchId, 'december');
+  assert.equal(store.state.beans.find((b) => b.id === 'bean-2').roastDate, '2026-12-01');
+
+  mock.state.workflow.context.beanBatchId = 'june'; // chosen in DYE2
+  await store.resync();
+  assert.equal(store.state.beanId, 'bean-2');
+  assert.equal(store.state.beans.find((b) => b.id === 'bean-2').roastDate, '2026-06-01');
+  await store.editBean('bean-2', { roaster: '모모스', name: '에스쇼콜라', roast: 'Medium', roastDate: '2026-06-02' });
+  assert.equal(mock.state.batches.find((b) => b.id === 'june').roastDate, '2026-06-02T00:00:00Z');
+  assert.equal(mock.state.batches.find((b) => b.id === 'december').roastLevel, 'dark', 'the other bag is left alone');
+});
+
+test('a bean without a bag can be chosen and remembers its own values', async (t) => {
+  const { store } = await setup(t, { speed: 40, before: (mock) => { mock.state.batches = mock.state.batches.filter((b) => b.beanId === 'bean-1'); } });
+  await until(() => store.state.connected);
+  await store.selectBean('bean-2');
+  assert.equal(store.state.beanId, 'bean-2');
+  store.set('grind', '5');
+  await store.start();
+  await until(() => store.state.shot.running);
+  await new Promise((r) => setTimeout(r, 750));
+  await store.stop();
+  await until(() => !store.state.shot.running);
+  await store.selectBean('bean-3');
+  store.set('grind', '9');
+  await store.selectBean('bean-2');
+  assert.equal(store.state.workflow.context.grinderSetting, '5');
+});
+
+const remember = (combos) => (mock) => { mock.state.store['de1-glass/combos'] = combos; };
+const mine = (mock, change = {}) => {
+  const profile = structuredClone(mock.state.profiles[0].profile);
+  Object.assign(profile, { title: 'Mine' }, change);
+  profile.steps[0].seconds = 11;
+  mock.state.profiles.push({ id: 'profile:mine', profile, isDefault: false, visibility: 'visible' });
+};
+
+test('editing the profile in use does not add its remembered temperature a second time', async (t) => {
+  const before = (mock) => { mine(mock); remember({ 'bean-1|Mine': { tempDelta: 1, grinderSetting: '2' }, 'bean-2|Mine': { tempDelta: 2 } })(mock); };
+  const { store, mock } = await setup(t, { before });
+  await store.selectProfile('profile:mine');
+  assert.deepEqual(temps(store.state.workflow.profile), [94, 94, 94]);
+  const changed = structuredClone(store.state.workflow.profile); // the editor opens with what is on the main screen
+  changed.steps[0].seconds = 9;
+  assert.deepEqual(await store.saveProfile(changed), { ok: true });
+  await store.selectProfile(store.state.profileId);
+  assert.deepEqual(temps(mock.state.workflow.profile), [94, 94, 94]);
+  assert.equal(mock.state.store['de1-glass/combos']['bean-2|Mine'].tempDelta, 1, 'the other bean keeps its 95');
+});
+
+test('a renamed profile keeps what was remembered with it', async (t) => {
+  const before = (mock) => { mine(mock); remember({ 'bean-1|Mine': { tempDelta: 0, grinderSetting: '3.3', yield: 41 } })(mock); };
+  const { store, mock } = await setup(t, { before });
+  await store.selectProfile('profile:mine');
+  const renamed = { ...structuredClone(store.state.workflow.profile), title: 'New name' };
+  assert.deepEqual(await store.saveProfile(renamed), { ok: true });
+  assert.deepEqual(Object.keys(mock.state.store['de1-glass/combos']), ['bean-1|New name']);
+  await store.selectBean('bean-2'); store.set('grind', '7'); store.set('yield', '30');
+  await store.selectBean('bean-1');
+  assert.equal(store.state.workflow.context.grinderSetting, '3.3');
+  assert.equal(store.state.workflow.context.targetYield, 41);
+});
+
+test('a profile without a goal weight does not stop at the weight of the one before', async (t) => {
+  const { store, mock } = await setup(t, { before: (mock) => mine(mock, { target_weight: 0 }) });
+  assert.equal(store.state.workflow.context.targetYield, 36);
+  await store.selectProfile('profile:mine');
+  assert.equal(mock.state.workflow.context.targetYield, 0);
+});
+
+test('a goal weight changed in the editor is the one the shot stops at; otherwise the main screen keeps its own', async (t) => {
+  const { store, mock } = await setup(t, { before: (mock) => mine(mock, { target_weight: 36 }) });
+  await store.selectProfile('profile:mine');
+  store.set('yield', '40');
+  const save = (change) => { const p = structuredClone(store.state.workflow.profile); change(p); return store.saveProfile(p); };
+  await save((p) => { p.steps[0].seconds = 9; });
+  assert.equal(mock.state.workflow.context.targetYield, 40);
+  await save((p) => { p.target_weight = 45; });
+  assert.equal(mock.state.workflow.context.targetYield, 45);
+});
+
+test('a profile edited from the list while another is in use comes with its own goal weight', async (t) => {
+  const { store, mock } = await setup(t, { before: (mock) => mine(mock, { target_weight: 50 }) });
+  const p = structuredClone(mock.state.profiles.at(-1).profile);
+  p.steps[0].seconds = 9;
+  assert.deepEqual(await store.saveProfile(p, { sourceId: 'profile:mine' }), { ok: true });
+  assert.equal(mock.state.workflow.context.targetYield, 50);
+});
+
+test('touching the screen tells Decaid someone is there, once in a while and not while the machine sleeps', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.state.connected);
+  store.touched(); store.touched(); store.touched();
+  await until(() => mock.state.heartbeats === 1);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(mock.state.heartbeats, 1);
+});
+
+test('a workflow changed elsewhere is read again, but never over a value still on its way', async (t) => {
+  const { store, mock } = await setup(t);
+  mock.state.workflow.profile = structuredClone(mock.state.profiles[1].profile);
+  await store.resync();
+  assert.equal(store.state.workflow.profile.title, mock.state.profiles[1].profile.title);
+  store.adjust('dose', 1);
+  const dose = store.state.workflow.context.targetDoseWeight;
+  await store.resync();
+  assert.equal(store.state.workflow.context.targetDoseWeight, dose);
+});
+
+test('another grinder does not keep the burrs of the one before', async (t) => {
+  const { store, mock } = await setup(t, { before: (mock) => { Object.assign(mock.state.workflow.context, { grinderId: 'another', grinderBurrs: 'SSP' }); } });
+  await store.selectGrinder('grinder-1');
+  assert.equal(mock.state.workflow.context.grinderBurrs, null);
+});
+
+test('no step may go above 105 degrees', async (t) => {
+  const { store } = await setup(t, { before: (mock) => { mock.state.workflow.profile.steps[1].temperature = 103; mock.state.profiles[0].profile.steps[1].temperature = 103; } });
+  assert.equal(store.set('temp', '96'), false);
+  assert.equal(store.set('temp', '95'), true);
+  store.adjust('temp', 1);
+  assert.equal(Math.max(...temps(store.state.workflow.profile)), 105);
+});
+
+test('a bean whose bag could not be stored is there once, and a tool that could not be saved is told apart from a wrong value', async (t) => {
+  const { store, mock } = await setup(t);
+  mock.control.failNext(/\/batches$/);
+  await store.addBean({ roaster: '리브레', name: '구지', roast: 'Light' });
+  assert.equal(store.state.beans.filter((b) => b.name === '구지').length, 1);
+  assert.match(store.state.notice, /로스팅/);
+  assert.equal(await store.setTool('steam', 'targetTemperature', '500'), false);
+  mock.control.failNext(/\/workflow$/);
+  assert.equal(await store.setTool('steam', 'targetTemperature', '155'), null);
+});

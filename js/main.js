@@ -135,5 +135,8 @@ async function boot() {
     setTimeout(boot, 3000);
   }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) store.resync(); });
+document.addEventListener('pointerdown', () => store.touched(), { capture: true, passive: true });
+
 boot();
 appRequests.resume();
