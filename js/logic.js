@@ -223,14 +223,8 @@ export function clockText(d) {
 }
 
 // ---- DYE2 (Decaid's plugin for beans, grinders and shot notes) ----
-// `return` is where DYE2 sends the user back. Inside Decaid a skin's own port can change, port 3000 always leads to the active skin.
-export function dyeUrl({ host, port, href, decaidServed }) {
-  let back = href;
-  if (decaidServed) {
-    try { const u = new URL(href); u.port = '3000'; back = u.href; } catch { /* keep the address as it is */ }
-  }
-  return `http://${host}:${port}/api/v1/plugins/dye2.reaplugin/dashboard?return=${encodeURIComponent(back)}`;
-}
+// `return` is where DYE2 sends the user back: the skin's own address, not port 3000 (see app-requests.js).
+export const dyeUrl = ({ host, port, href }) => `http://${host}:${port}/api/v1/plugins/dye2.reaplugin/dashboard?return=${encodeURIComponent(href)}`;
 
 // ---- how the machine's USB port charges the tablet (Decaid switches the port by battery level) ----
 const CHARGING = [['disabled', '항상 충전'], ['balanced', '40–80% 사이로 유지'], ['longevity', '45–55% 사이로 유지'], ['highAvailability', '80–95% 사이로 유지']];

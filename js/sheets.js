@@ -14,7 +14,7 @@ const MORE = icon('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
 const HIDE = icon('<path d="M10 5.200A9.600 9.600 0 0 1 12 5c5 0 8.500 4.500 9.500 7a13 13 0 0 1-2.600 3.700M6.500 6.700A13.500 13.500 0 0 0 2.500 12c1 2.500 4.500 7 9.500 7a9.600 9.600 0 0 0 5-1.500"/><path d="M4 4l16 16"/>');
 const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>');
 
-export function createSheets(sheet, store, { onSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile, onAutoCal, pad }) {
+export function createSheets(sheet, store, { onSettings, onApp, background, glass, motion, fx, onEditProfile, onAutoCal, pad }) {
   const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
 
   function open(inner, cls = '') {
@@ -300,8 +300,6 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
     });
   }
 
-  const OUTSIDE = '이 기능은 Decaid 앱 안에서만 됩니다.';
-
   // `intro` explains why the menu opened (for example from the Visualizer chip).
   function settingsMenu(intro = '') {
     const panel = open(`<h2>설정</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}<div class="list">${
@@ -316,7 +314,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
       item(`배경 움직임: ${motion.name()} (눌러서 바꾸기)`, 'data-act="motion"')}${
       item(`추출 연출: ${fx.name()} (배경 반응 · 그래프 채움 · 끝 반짝임)`, 'data-act="fx"')}${
-      item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div><p class="hint" id="menu-note"></p>`);
+      item(`유리 느낌: ${glass.name()} (눌러서 바꾸기)`, 'data-act="glass"')}</div>`);
     panel.addEventListener('click', (e) => {
       const act = e.target.closest('.item')?.dataset.act;
       if (act === 'settings') onSettings();
@@ -335,9 +333,7 @@ export function createSheets(sheet, store, { onSettings, switchToStreamline, exi
         });
       }
       if (act === 'scale') { close(); store.connectScale(); return; }
-      if ((act === 'dashboard' && exitToDashboard() === false) || (act === 'streamline' && switchToStreamline() === false)) {
-        panel.querySelector('#menu-note').textContent = OUTSIDE;
-      }
+      if (act === 'dashboard' || act === 'streamline') { close(); onApp(act); }
     });
   }
 

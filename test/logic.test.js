@@ -146,12 +146,12 @@ test('clockText gives the time and a Korean date for the sleep screen', () => {
 });
 
 test('dyeUrl points at the DYE2 dashboard and hands it the way back', () => {
-  const at = (href, served) => new URL(L.dyeUrl({ host: '10.0.0.5', port: 8080, href, decaidServed: served }));
-  const dev = at('http://10.0.0.5:5500/index.html?x=1', false);
+  const at = (href) => new URL(L.dyeUrl({ host: '10.0.0.5', port: 8080, href }));
+  const dev = at('http://10.0.0.5:5500/index.html?x=1');
   assert.equal(dev.origin + dev.pathname, 'http://10.0.0.5:8080/api/v1/plugins/dye2.reaplugin/dashboard');
   assert.equal(dev.searchParams.get('return'), 'http://10.0.0.5:5500/index.html?x=1');
-  // Inside Decaid the skin's own port can change; port 3000 always leads back to the active skin.
-  assert.equal(at('http://10.0.0.5:24801/', true).searchParams.get('return'), 'http://10.0.0.5:3000/');
+  // Back to the skin's own address: after the detour over port 3000 Decaid refuses what the skin asks of the app.
+  assert.equal(at('http://10.0.0.5:24801/').searchParams.get('return'), 'http://10.0.0.5:24801/');
 });
 
 test('chargingText names each tablet charging rule', () => {

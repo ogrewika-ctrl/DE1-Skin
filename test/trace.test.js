@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planTrack, traceAxis, axisTick, goalTop, goalText, goalsAt } from '../js/trace.js';
+import { planTrack, traceAxis, axisTick, goalTop, goalText, limitText, bandTexts } from '../js/trace.js';
 
 const steps = [
   { name: '프리인퓨전', pump: 'flow', flow: 4, seconds: 5, temperature: 93, transition: 'fast' },
@@ -61,11 +61,16 @@ test('the goal of a step in words', () => {
   assert.equal(goalText(undefined), '', 'a step that is not known has no goal');
 });
 
-test('the goals of this moment are those of the running step, on a ramp the point reached', () => {
-  const at = (boundaries, now) => goalsAt(planTrack(steps, { phase: 'running', boundaries, now }), now);
-  assert.deepEqual(at([], 0), { flow: 4, temp: 93 });
-  assert.deepEqual(at([3.2], 3.2), { pressure: 9, temp: 93 }, 'at the change the new step counts');
-  assert.deepEqual(at([5, 8], 18), { pressure: 7.5, temp: 92 });
-  assert.deepEqual(at([5, 8], 31), { pressure: 6, temp: 92 }, 'past its time a step holds its goal');
-  assert.deepEqual(goalsAt(planTrack([]), 0), {});
+test('the other value a step holds back', () => {
+  assert.equal(limitText({ ...steps[1], limiter: { value: 3, range: .6 } }), '최대 3 mL/s');
+  assert.equal(limitText({ ...steps[0], limiter: { value: 6.5, range: .6 } }), '최대 6.5 bar');
+  for (const none of [steps[0], { ...steps[0], limiter: null }, { ...steps[0], limiter: { value: 0 } }, undefined]) assert.equal(limitText(none), '');
+});
+
+test('over the graph a step to come names its goal, one that has begun its seconds', () => {
+  const texts = (phase, boundaries, now) => planTrack(steps, { phase, boundaries, now }).segments.map((s) => bandTexts(s, phase, now)[0]);
+  assert.deepEqual(texts('plan'), ['프리인퓨전  4 mL/s', '압력 상승  9 bar', '추출  6 bar']);
+  assert.deepEqual(texts('running', [3.2], 4), ['프리인퓨전  3.2초', '압력 상승  0.8초', '추출  6 bar']);
+  assert.deepEqual(texts('done', [5], 6), ['프리인퓨전  5.0초', '압력 상승  1.0초']);
+  assert.deepEqual(bandTexts(planTrack([{ pump: 'flow', flow: 2, seconds: 4 }]).segments[0], 'plan'), ['단계 1  2 mL/s', '단계 1'], 'a step without a name, and the short form');
 });

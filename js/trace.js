@@ -21,7 +21,7 @@ export function planTrack(steps, { phase = 'plan', boundaries = [], now = 0 } = 
     const t1 = i < current ? starts[i + 1] : !ran ? t0 + full : phase === 'running' ? Math.max(t0 + full, now) : now;
     t = Math.max(t, t1);
     if (!(t1 > t0)) continue;
-    const seg = { t0, t1, state: i < current ? 'done' : ran ? 'now' : 'todo', key: null, line: [], temp: null };
+    const seg = { t0, t1, name: step?.name || `단계 ${i + 1}`, goal: goalText(step), state: i < current ? 'done' : ran ? 'now' : 'todo', key: null, line: [], temp: null };
     if (step) {
       const key = goalKey(step);
       const goal = number(step[key]);
@@ -59,19 +59,15 @@ export function goalTop(track) {
 
 // ---- the goals in numbers ----
 const UNIT = { pressure: 'bar', flow: 'mL/s' };
-export const short = (v) => String(Number(number(v).toFixed(1)));
+const short = (v) => String(Number(number(v).toFixed(1)));
 export const goalText = (step) => (step ? `${short(step[goalKey(step)])} ${UNIT[goalKey(step)]}` : '');
-// What is asked for at this moment: the point the dashed lines have reached. Only what the running step steers is in it.
-export function goalsAt(track, now) {
-  const seg = track.segments.findLast((s) => s.t0 <= now);
-  if (!seg) return {};
-  const out = {};
-  if (seg.key) {
-    const { line } = seg;
-    const i = Math.max(1, line.findIndex(([t]) => t >= now));
-    const [[ta, a], [tb, b]] = [line[i - 1], line[i]];
-    out[seg.key] = tb > ta ? a + (b - a) * Math.min(1, Math.max(0, (now - ta) / (tb - ta))) : b;
-  }
-  if (seg.temp) out.temp = seg.temp;
-  return out;
+// What the step holds back of the other value, when its profile sets such a limit.
+export function limitText(step) {
+  const limit = number(step?.limiter?.value);
+  return limit > 0 ? `최대 ${short(limit)} ${UNIT[goalKey(step) === 'flow' ? 'pressure' : 'flow']}` : '';
+}
+// What stands over a step on the graph: its name with its goal, or with its seconds once it has begun; the name alone where that is too long.
+export function bandTexts(seg, phase, now = 0) {
+  const fact = seg.state === 'todo' ? seg.goal : `${((phase === 'running' && seg.state === 'now' ? now : seg.t1) - seg.t0).toFixed(1)}초`;
+  return [fact ? `${seg.name}  ${fact}` : seg.name, seg.name];
 }

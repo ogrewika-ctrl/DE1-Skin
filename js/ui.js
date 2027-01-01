@@ -1,7 +1,8 @@
 // Renders the store into the page and turns touches into store actions.
 import { profileTemperature, reveal, TOOLS, toolSummary, clockText, waterPercent, driftRate, goalShare, roastAge, beanRow, scaleTop } from './logic.js';
 import { drawChart } from './chart.js';
-import { planTrack, traceAxis, axisTick, goalTop, goalText, goalsAt, short } from './trace.js';
+import { goalKey } from './profile-edit.js';
+import { planTrack, traceAxis, axisTick, goalTop, goalText, limitText } from './trace.js';
 
 const HOLD_MS = 600;
 const REPEAT_DELAY_MS = 400;
@@ -48,7 +49,7 @@ export function mountUi(root, store, handlers = {}) {
   const $ = (id) => root.querySelector(`#${id}`);
   const el = {
     app: root, beans: $('beans'), status: $('status'), power: $('power'), saver: $('saver'), settings: $('settings'),
-    profile: $('profile'), grinder: $('grinder'), phases: $('phases'), chart: $('chart'),
+    profile: $('profile'), grinder: $('grinder'), chart: $('chart'),
     go: $('go'), notice: $('notice'),
   };
   const cache = new Map();
@@ -106,13 +107,11 @@ export function mountUi(root, store, handlers = {}) {
     html($('dose').querySelector('.value'), withUnit(fixed(c.targetDoseWeight ?? 0), 'g'));
     html($('yield').querySelector('.value'), c.targetYield > 0 ? withUnit(fixed(c.targetYield), 'g') : '끔');
 
-    // readouts; while a shot runs, what the running step asks for stands beside the reading
+    // readouts
     const { shot } = s;
-    const goals = shot.running && shot.series.length ? goalsAt(planTrack(shot.plan, { phase: 'running', boundaries: shot.boundaries, now: shot.seconds }), shot.seconds) : {};
-    const reading = (value, goal, unit) => (goal === undefined ? withUnit(fixed(value), unit) : `${fixed(value)}<span class="goal">/ ${short(goal)} ${unit}</span>`);
-    html($('r-pressure').querySelector('.value'), reading(s.machine.pressure, goals.pressure, 'bar'));
-    html($('r-flow').querySelector('.value'), reading(s.machine.flow, goals.flow, 'mL/s'));
-    html($('r-temp').querySelector('.value'), reading(s.machine.mixTemp, goals.temp, '°C'));
+    html($('r-pressure').querySelector('.value'), withUnit(fixed(s.machine.pressure), 'bar'));
+    html($('r-flow').querySelector('.value'), withUnit(fixed(s.machine.flow), 'mL/s'));
+    html($('r-temp').querySelector('.value'), withUnit(fixed(s.machine.mixTemp), '°C'));
     html($('r-weight').querySelector('.value'), !s.scale.connected ? '저울 연결'
       : c.targetYield > 0 ? `${fixed(s.scale.weight)}<span class="goal">/ ${fixed(c.targetYield, c.targetYield % 1 ? 1 : 0)} g</span>`
         : withUnit(fixed(s.scale.weight), 'g'));
@@ -126,14 +125,18 @@ export function mountUi(root, store, handlers = {}) {
     $('r-bar').hidden = !(s.shot.running && s.scale.connected && c.targetYield > 0);
     attr($('r-bar').firstElementChild, 'style', `transform:scaleX(${goalShare(s.scale.weight, c.targetYield).toFixed(3)})`);
 
-    // phases
-    const steps = (shot.phases.length ? shot.plan : s.workflow.profile?.steps) ?? [];
-    const phases = s.shot.phases.length
-      ? s.shot.phases
-      : (s.workflow.profile?.steps ?? []).map((step, i) => ({ name: step.name || `단계 ${i + 1}`, seconds: 0, status: 'todo' }));
-    attr(el.phases, 'data-many', String(phases.length > 5)); // many steps: the name sits above its time so both stay readable
-    html(el.phases, phases.map((p, i) =>
-      `<div class="ph ${p.status}"><small>${esc(p.name)}</small><span class="aim">${goalText(steps[i])}</span><b>${p.status === 'todo' ? '&nbsp;' : `${fixed(p.seconds)}초`}</b></div>`).join(''));
+    // over the graph: what the profile asks for, while a shot runs the running step and its goal
+    const began = shot.series.length > 0;
+    const plan = (shot.running || began ? shot.plan : s.workflow.profile?.steps) ?? [];
+    const step = plan[shot.boundaries.length];
+    const goalsInTurn = plan.map(goalText).filter((t, i, all) => t && t !== all[i - 1]);
+    const [title, fact, value] = shot.running && began ? [step?.name || `단계 ${shot.boundaries.length + 1}`, step ? `${goalKey(step) === 'flow' ? '유량' : '압력'} 목표` : '', [goalText(step), limitText(step)].filter(Boolean).join(' · ')]
+      : began ? ['추출 결과', '최고 압력', `${fixed(shot.series.reduce((top, d) => Math.max(top, d.p), 0))} bar`]
+        : [shot.running ? '추출 준비' : '프로파일 목표', '', goalsInTurn.join(' → ')];
+    txt($('phase'), title);
+    html($('phase-goal'), `${fact ? `${fact} ` : ''}<b>${esc(value)}</b>`);
+    html($('legend'), shot.running || began ? '<span>눈금 bar · mL/s · g/s</span><span><i class="aim"></i>목표</span><span><i></i>실측</span>' : '<span>눈금 bar · mL/s</span><span><i></i>목표</span>');
+    attr(el.chart, 'aria-label', `추출 그래프. 단계: ${plan.map((p, i) => `${p.name || `단계 ${i + 1}`} ${goalText(p)}`).join(', ')}`);
 
     // actions
     txt(el.go, running ? '정지' : (s.ghc ? '그룹헤드 버튼으로 시작' : '추출 시작'));
@@ -202,7 +205,7 @@ export function mountUi(root, store, handlers = {}) {
     attr(el.chart, 'data-live', String(fx && running));
     const top = Math.max(goalTop(track), scaleTop(series));   // from everything measured, not only what is revealed, so it does not hop mid-frame
     attr(el.chart, 'data-top', String(top));
-    drawChart(el.chart, { series: shown, track, phase, axisMax: axis, tick: axisTick(axis), top, fill: fx, live: fx && running, caption: phase === 'plan' ? '프로파일 미리보기 (목표값)' : '' });
+    drawChart(el.chart, { series: shown, track, phase, axisMax: axis, tick: axisTick(axis), top, fill: fx, live: fx && running });
   }
   function glide() {
     if (gliding) return;

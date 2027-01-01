@@ -7,6 +7,7 @@ import { createSimpleEditor } from './simple-editor.js';
 import { copyTitle } from './profile-edit.js';
 import { createNumpad } from './numpad.js';
 import { dyeUrl } from './logic.js';
+import { createAppRequests } from './app-requests.js';
 
 const SKIN_NAME = 'DE1 Glass';
 const params = new URLSearchParams(location.search);
@@ -19,8 +20,13 @@ const openSettings = () => {
   location.href = `http://${api.host}:${api.port}/api/v1/plugins/settings.reaplugin/ui?backName=${encodeURIComponent(SKIN_NAME)}`;
 };
 
-// Inside the Decaid app `window.decentApp.switchSkin` performs the switch; in a plain browser it does nothing.
-const switchToStreamline = () => (globalThis.decentApp?.switchSkin ? globalThis.decentApp.switchSkin('streamline.js') : false);
+const appRequests = createAppRequests({
+  app: () => globalThis.decentApp,
+  inApp: () => Boolean(globalThis.__DECENT_HOST__),
+  storage: { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) },
+  reload: () => location.reload(),
+  say: (text) => store.say(text),
+});
 
 // Decaid's own plugin that calibrates the flow after each shot has its own page.
 const openAutoCal = () => {
@@ -30,11 +36,8 @@ const openAutoCal = () => {
 // DYE2 is a Decaid plugin with its own pages; it sends the user back to the address it is given.
 const openDye = () => {
   if (!store.state.dyeUi) return store.say('DYE2 플러그인이 없습니다. Decaid 대시보드의 Plugins에서 설치하거나 켜 주세요.');
-  const decaidServed = Boolean(globalThis.__DECENT_HOST__ || document.querySelector('script[src*="/__decent/skin-api.js"]'));
-  location.href = dyeUrl({ host: api.host, port: api.port, href: location.href, decaidServed });
+  location.href = dyeUrl({ host: api.host, port: api.port, href: location.href });
 };
-
-const exitToDashboard = () => (globalThis.__DECENT_HOST__ && globalThis.decentApp?.exitToDashboard ? globalThis.decentApp.exitToDashboard() : false);
 
 // Background behind the glass. Remembered on this device only.
 const BACKGROUNDS = [['dawn', '새벽'], ['espresso', '에스프레소'], ['aurora', '오로라'], ['plain', '단색']];
@@ -110,7 +113,7 @@ const editProfile = (id, copy) => {
   };
   if (!simpleEditor.open(from)) editor.open(from);
 };
-const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, switchToStreamline, exitToDashboard, background, glass, motion, fx, onEditProfile: editProfile, onAutoCal: openAutoCal, pad });
+const sheets = createSheets(root.querySelector('#sheet'), store, { onSettings: openSettings, onApp: appRequests.ask, background, glass, motion, fx, onEditProfile: editProfile, onAutoCal: openAutoCal, pad });
 mountUi(root, store, {
   onSettingsMenu: () => sheets.settingsMenu(),
   onDye: openDye,
@@ -133,3 +136,4 @@ async function boot() {
   }
 }
 boot();
+appRequests.resume();

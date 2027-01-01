@@ -71,7 +71,7 @@ const noOverflow = async (page) => {
 };
 
 await scenario('shows the workflow', {}, async ({ page }) => {
-  for (const id of ['beans', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phases', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
+  for (const id of ['beans', 'status', 'water', 'dye', 'power', 'settings', 'profile', 'grinder', 'temp', 'grind', 'dose', 'yield', 'reads', 'phase', 'phase-goal', 'legend', 'chart', 'tool-flush', 'tool-water', 'tool-steam', 'go', 'notice']) {
     assert.equal(await page.locator(`#${id}`).count(), 1, `#${id} exists`);
   }
   await expectText(page, '#temp .value', /^93\.0/);
@@ -93,7 +93,7 @@ await scenario('shows the workflow', {}, async ({ page }) => {
   assert.equal(await page.getAttribute('#power', 'aria-label'), '절전');
   assert.equal(await page.locator('#viz').count(), 0, 'no Visualizer button on the main screen');
   await expectText(page, '#go', '추출 시작');
-  assert.equal(await page.locator('#phases .ph').count(), 3);
+  assert.match(await page.getAttribute('#chart', 'aria-label'), /프리인퓨전 4 mL\/s, 압력 상승 9 bar, 추출 6 bar/);
   await noOverflow(page);
   await page.screenshot({ path: path.join(out, 'idle.png') });
 });
@@ -115,7 +115,7 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   await expectText(page, '#status b', '준비됨');
   await page.click('#go');
   await expectText(page, '#go', '정지');
-  await page.waitForSelector('#phases .ph.now');
+  await expectText(page, '#phase', '프리인퓨전');
   await expectText(page, '#status b', /프리인퓨전|추출 중/);
   await until(async () => parseFloat(await text(page, '#r-pressure .value')) > 5, 'pressure rises', 6000);
   await until(async () => parseFloat(await text(page, '#r-weight .value')) > 5, 'weight rises', 6000);
@@ -124,10 +124,8 @@ await scenario('runs a shot', {}, async ({ page, mock }) => {
   await page.click('#go');
   await expectText(page, '#go', '추출 시작');
   assert.equal(mock.state.machine.state, 'idle');
-  assert.equal(await page.locator('#phases .ph.now').count(), 0);
-  // finished steps stay in the row, as wide as the others
-  const widths = await page.locator('#phases .ph').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().width)));
-  assert.ok(Math.max(...widths) - Math.min(...widths) <= 2, `step widths ${widths}`);
+  await expectText(page, '#phase', '추출 결과');
+  await expectText(page, '#phase-goal', /^최고 압력 [\d.]+ bar$/);
   // the whole shot's time stays on screen
   const total = parseFloat(await text(page, '#r-time .value'));
   assert.ok(total > 1 && total < 30, `total time ${total}`); // the mock runs faster than a real machine
@@ -215,7 +213,7 @@ await scenario('the shot effects can be switched off and that is remembered', {}
   await page.waitForSelector('#app[data-ready="true"]');
   assert.equal(await page.getAttribute('#app', 'data-fx'), 'off');
   await page.click('#go');
-  await page.waitForSelector('#phases .ph.now');
+  await expectText(page, '#phase', '프리인퓨전');
   assert.equal(await page.getAttribute('#chart', 'data-live'), 'false');
 });
 
@@ -297,27 +295,32 @@ await scenario('the chart shows the profile until a shot is pulled, and the goal
   await expectText(page, '#status b', '준비됨');
   assert.equal(await page.getAttribute('#chart', 'data-mode'), 'preview');
   await expectText(page, '#r-weight .goal', '/ 36 g');
-  assert.deepEqual(await page.locator('#phases .ph .aim').allTextContents(), ['4 mL/s', '9 bar', '6 bar']);
-  assert.equal(await page.locator('#r-pressure .goal').count(), 0, 'nothing is asked of the machine yet');
+  // what the profile asks for stands over the graph as soon as it is loaded
+  await expectText(page, '#phase', '프로파일 목표');
+  await expectText(page, '#phase-goal', '4 mL/s → 9 bar → 6 bar');
+  await expectText(page, '#legend', /눈금 bar · mL\/s\s*목표/);
   const sizes = await page.evaluate(() => [getComputedStyle(document.querySelector('#r-weight .goal')).fontSize, getComputedStyle(document.querySelector('#r-weight .value')).fontSize].map(parseFloat));
   assert.ok(sizes[0] >= sizes[1] * 0.7, `goal ${sizes[0]}px should be close to the weight ${sizes[1]}px`);
   await page.screenshot({ path: path.join(out, 'idle.png') });
   await page.click('#go');
   await expectText(page, '#go', '정지');
   await until(async () => (await page.getAttribute('#chart', 'data-mode')) === 'shot', 'chart switched to the shot');
-  // the goal in numbers, beside the reading it belongs to: the first step steers the flow, the later ones the pressure
-  await expectText(page, '#r-flow .goal', '/ 4 mL/s');
-  assert.equal(await page.locator('#r-pressure .goal').count(), 0);
-  await expectText(page, '#r-temp .goal', '/ 93 °C');
+  // the running step and its goal: the first steers the flow, the later ones the pressure
+  await expectText(page, '#phase', '프리인퓨전');
+  await expectText(page, '#phase-goal', '유량 목표 4 mL/s');
+  await expectText(page, '#legend', /목표\s*실측/);
   // the goals of the whole profile (28 s) lie ready ahead of the trace; a finished shot fills the width
   assert.equal(await page.getAttribute('#chart', 'data-axis'), '28.0');
-  await until(async () => (await page.locator('#r-pressure .goal').count()) === 1, 'a pressure step runs', 8000);
-  await expectText(page, '#r-pressure .goal', /^\/ [69] bar$/);
-  assert.equal(await page.locator('#r-flow .goal').count(), 0);
+  await expectText(page, '#phase-goal', /^압력 목표 [69] bar$/, 8000);
   await page.click('#go');
   await until(async () => Number(await page.getAttribute('#chart', 'data-axis')) < 28, 'the finished shot fills the width');
-  await until(async () => (await page.locator('#r-pressure .goal, #r-flow .goal, #r-temp .goal').count()) === 0, 'the goals beside the readings end with the shot');
-  assert.equal(await page.locator('#phases .ph .aim').count(), 3, 'the steps keep theirs');
+  await expectText(page, '#phase', '추출 결과');
+  // another profile: its goals at once
+  await page.click('#profile');
+  await page.click('#sheet .item:has-text("LM Leva")');
+  await page.click('#pp-use');
+  await expectText(page, '#phase', '프로파일 목표');
+  assert.equal(await page.getAttribute('#chart', 'data-mode'), 'preview');
 });
 
 await scenario('the glass look can be changed and is remembered', {}, async ({ page }) => {
@@ -358,7 +361,7 @@ await scenario('the moving lights cost nothing extra: no panel is blurred over t
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
   // blurring what is behind a panel is redone every frame the background moves; the lights are soft already, so it is left out
-  for (const sel of ['.read', '.set', '.pick', '.bean', '.ph', '.tool', '.pill', '.chart']) {
+  for (const sel of ['.read', '.set', '.pick', '.bean', '.tool', '.pill', '.chart']) {
     assert.equal(await page.locator(sel).first().evaluate((n) => getComputedStyle(n).backdropFilter ?? getComputedStyle(n).webkitBackdropFilter), 'none', sel);
   }
   // an idle screen leaves the page's styles alone
@@ -625,25 +628,23 @@ await scenario('a profile with many steps still fits the screen', {}, async ({ p
   mock.state.workflow.profile.steps = ['Fill start', 'Fill', 'Infuse', 'Pressure Up', '9 Bar Hold', 'Pressure Decline', '5 Bar Hold', 'Flow Limit'].map((name) => ({ ...step, name }));
   await page.reload();
   await page.waitForSelector('#app[data-ready="true"]');
-  assert.equal(await page.locator('#phases .ph').count(), 8);
+  assert.match(await page.getAttribute('#chart', 'aria-label'), /Fill start .*Flow Limit/);
   const width = page.viewportSize().width;
-  for (const sel of ['#go', '#r-weight', '.chart', '#phases', '#settings']) {
+  for (const sel of ['#go', '#r-weight', '.chart', '#legend', '#settings']) {
     const box = await page.locator(sel).boundingBox();
     assert.ok(box.x + box.width <= width, `${sel} ends at ${Math.round(box.x + box.width)} on a ${width} wide screen`);
   }
   // the numbers stay inside their own places, also on a small tablet
   await page.click('#go');
-  await until(async () => (await page.locator('#r-flow .goal').count()) === 1, 'the shot runs', 8000);
+  await until(async () => (await text(page, '#phase-goal')).startsWith('유량 목표'), 'the shot runs', 8000);
   for (const [w, h] of [[1024, 768], [1280, 800], [1366, 1024]]) {
     await page.setViewportSize({ width: w, height: h });
     const over = await page.evaluate(() => {
       const right = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().right; };
-      return [['.read', '.value'], ['.ph', '.aim'], ['.ph', 'b']].flatMap(([place, part]) => [...document.querySelectorAll(place)]
+      return [['.read', '.value'], ['.over', '#legend']].flatMap(([place, part]) => [...document.querySelectorAll(place)]
         .filter((n) => !n.hidden && right(n.querySelector(part)) > n.getBoundingClientRect().right + 1).map((n) => `${place} ${n.textContent}`));
     });
     assert.deepEqual(over, [], `at ${w}x${h}`);
-    const tops = await page.locator('#phases .ph .aim').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().top));
-    assert.ok(Math.max(...tops) - Math.min(...tops) < 1, `the goals stand on one line at ${w}x${h}: ${tops}`);
   }
 });
 
@@ -689,7 +690,7 @@ await scenario('picks another profile', {}, async ({ page, mock }) => {
   await expectText(page, '#profile b', "Damian's LM Leva");
   await expectText(page, '#temp .value', /^88\.0/);
   await expectText(page, '#yield .value', /^37\.0/);
-  assert.equal(await page.locator('#phases .ph').count(), 4);
+  assert.equal((await text(page, '#phase-goal')).split('→').length, 4);
   assert.equal(mock.state.workflow.profile.title, "Damian's LM Leva");
 });
 
@@ -767,7 +768,21 @@ await scenario('offers Streamline from a long press on settings', {}, async ({ p
   await hold(page, '#settings');
   await expectText(page, '#sheet [data-act="streamline"]', /Streamline/);
   await page.click('#sheet [data-act="streamline"]');
-  await expectText(page, '#sheet', /Decaid 앱 안에서만/);
+  await expectText(page, '#notice', /Decaid 앱 안에서만/);
+});
+
+await scenario('leaving for the dashboard works again after coming back over port 3000', {}, async ({ page }) => {
+  // The app as it behaves then: the first request after the detour is dropped, one after a fresh load is taken.
+  await page.addInitScript(() => {
+    window.__DECENT_HOST__ = {};
+    window.decentApp = { exitToDashboard: () => { if (performance.getEntriesByType('navigation')[0].type === 'reload') document.title = 'left'; } };
+  });
+  await page.goto(page.url());
+  await page.waitForSelector('#app[data-ready="true"]');
+  await page.click('#settings');
+  await page.click('#sheet [data-act="dashboard"]');
+  await expectText(page, '#notice', /나가는 중/);
+  await until(async () => (await page.title().catch(() => '')) === 'left', 'the app took the second request', 8000);
 });
 
 await scenario('settings offers the dashboard when the settings plugin is missing', {}, async ({ page }) => {
@@ -776,7 +791,7 @@ await scenario('settings offers the dashboard when the settings plugin is missin
   await expectText(page, '#sheet [data-act="dashboard"]', /대시보드/);
   assert.equal(await page.locator('#sheet [data-act="settings"]').count(), 0);
   await page.click('#sheet [data-act="dashboard"]');
-  await expectText(page, '#sheet', /Decaid 앱 안에서만/);
+  await expectText(page, '#notice', /Decaid 앱 안에서만/);
   assert.equal(page.url(), url);
 });
 
@@ -988,7 +1003,7 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   assert.equal(saved.target_volume, 1);
   assert.equal(mock.state.profiles[0].profile.steps.length, 3);
   assert.equal(mock.state.profiles[0].profile.steps[1].pressure, 9, 'the built-in profile is untouched');
-  assert.equal(await page.locator('#phases .ph').count(), 3);
+  assert.match(await page.getAttribute('#chart', 'aria-label'), /감압/);
 });
 
 // Decaid's "Traditional lever machine": a classic pressure profile, sent with numbers as the API does.

@@ -41,8 +41,8 @@
         <div id="r-time" class="read" style="--dot:#fff" hidden><small>시간</small><b class="value"></b></div>
         <div id="r-weight" class="read" style="--dot:var(--c-weight)"><small>무게</small><b class="value">–</b><div id="r-bar" class="bar" hidden><i></i></div></div>
       </div>
-      <div id="phases" class="phases" aria-label="추출 단계"></div>
-      <div class="chart"><canvas id="chart"></canvas></div>
+      <div class="over"><b id="phase"></b><span id="phase-goal"></span><span id="legend"></span></div>
+      <div class="chart"><canvas id="chart" role="img"></canvas></div>
       <div class="acts">
         <button id="tool-flush" class="tool glass" type="button" data-tool="flush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/></svg><span><b>물흘리기</b><small></small></span></button>
         <button id="tool-water" class="tool glass" type="button" data-tool="water"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.500 12h-11z"/><path d="M6 13c2-1.400 4 1.400 6 0s4-1.400 6 0"/><path d="M12 2v3"/></svg><span><b>물공급</b><small></small></span></button>

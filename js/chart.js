@@ -1,10 +1,19 @@
 // Shot chart on a 2D canvas: pressure, flow and the scale's weight flow (g/s) on the left scale (0–10, more when a reading goes above it), temperature on a right 80–100 °C scale (0–100 for a cool shot).
 // track: the goals of the profile laid out in time (trace.js). Solid while they are all there is to see, dashed beside the readings.
 import { tempScale } from './logic.js';
+import { bandTexts } from './trace.js';
 
 const COLORS = { pressure: '#86f2ae', flow: '#86c8ff', temp: '#ffa196', weight: '#c99a6b', grid: 'rgba(255,255,255,.08)', text: 'rgba(255,255,255,.62)' };
 
-export function drawChart(canvas, { series, track = { segments: [] }, phase = 'done', axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true, bands = [], caption = '' }) {
+// The longest text that fits: whole, else the short one, else that one cut off, else nothing.
+function fit(ctx, texts, width) {
+  for (const t of texts) if (ctx.measureText(t).width <= width) return t;
+  const name = [...texts.at(-1)];
+  while (name.length > 2) { name.pop(); const t = `${name.join('')}…`; if (ctx.measureText(t).width <= width) return t; }
+  return '';
+}
+
+export function drawChart(canvas, { series, track = { segments: [] }, phase = 'done', axisMax, tick = 5, top: TOP = 10, fill = false, live = false, heat = true, bands = [] }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -18,7 +27,9 @@ export function drawChart(canvas, { series, track = { segments: [] }, phase = 'd
   ctx.clearRect(0, 0, w, h);
 
   const font = Math.max(10, Math.round(w / 85));
-  const left = font * 2.6, right = heat ? font * 3.4 : font * 1.2, top = font * 1.2, bottom = font * 2.2;
+  const left = font * 2.6, right = heat ? font * 3.4 : font * 1.2, bottom = font * 2.2;
+  const band = track.segments.length ? font * 2.2 : 0; // the steps of the profile stand along the top
+  const top = band + font * 1.2;
   const x = (t) => left + (w - left - right) * (t / axisMax);
   const y = (v) => h - bottom - (h - top - bottom) * (v / TOP);
   const { min: TEMP_MIN, max: TEMP_MAX } = tempScale([...series, ...track.segments]);
@@ -50,12 +61,21 @@ export function drawChart(canvas, { series, track = { segments: [] }, phase = 'd
     ctx.beginPath(); points.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.stroke();
     ctx.globalAlpha = 1; ctx.setLineDash([]);
   };
+  // the steps, on the same time axis as the lines below them; one still ahead is only expected there
+  const nowT = series.length ? series[series.length - 1].t : 0;
+  for (const s of track.segments) {
+    if (s.t0 >= axisMax) break;
+    const a = x(s.t0), b = x(Math.min(axisMax, s.t1));
+    const ahead = phase === 'running' && s.state === 'todo';
+    const color = s.key ? COLORS[s.key] : COLORS.text;
+    stroke([[a + 1, band], [Math.max(a + 2, b - 1), band]], color, phase === 'running' && s.state === 'now' ? 5 : 3, ahead ? .4 : 1, []);
+    ctx.fillStyle = color; ctx.globalAlpha = ahead ? .6 : 1;
+    ctx.fillText(fit(ctx, bandTexts(s, phase, nowT), b - a - font * .3), (a + b) / 2, font * 1.15);
+    ctx.globalAlpha = 1;
+    if (s.t0 > 0) stroke([[a, band], [a, h - bottom]], '#fff', 1, ahead ? .14 : .28, ahead ? [3, 5] : []);
+  }
   ctx.save(); // a long plan may go on past the axis
   ctx.beginPath(); ctx.rect(left, 0, w - left - right, h); ctx.clip();
-  for (const s of track.segments) { // where a step begins; one still ahead is only expected there
-    const ahead = phase === 'running' && s.state === 'todo';
-    if (s.t0 > 0) stroke([[x(s.t0), top], [x(s.t0), h - bottom]], '#fff', 1, ahead ? .14 : .28, ahead ? [3, 5] : []);
-  }
   const dash = plan ? [] : [7, 6];
   let before = null;
   for (const s of track.segments) {
@@ -76,8 +96,8 @@ export function drawChart(canvas, { series, track = { segments: [] }, phase = 'd
     }
     before = s;
   }
+  if (phase === 'running' && series.length && band) stroke([[x(nowT), band], [x(nowT), h - bottom]], '#fff', 1, .5, []);
   ctx.restore();
-  if (caption) { ctx.fillStyle = COLORS.text; ctx.textAlign = 'right'; ctx.fillText(caption, w - right - font * .4, top + font); }
 
   const line = (key, color, width, map, wash = null) => {
     if (series.length === 0) return;
