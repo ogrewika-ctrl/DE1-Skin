@@ -651,7 +651,7 @@ await scenario('the profile editor changes steps and saves a new profile', {}, a
   await page.fill('#ed-title', '내 터보');
   await page.click('#ed-ok');
   await expectText(page, '#profile b', '내 터보');
-  assert.equal(await page.locator('#editor').isHidden(), true);
+  await until(() => page.locator('#editor').isHidden(), 'closed once it is stored'); // the name changes before the answer is in
   const saved = mock.state.workflow.profile;
   assert.equal(saved.steps.length, 3);
   assert.deepEqual([saved.steps[1].pressure, saved.steps[1].transition, saved.steps[1].sensor], [6, 'smooth', 'water']);
