@@ -130,6 +130,20 @@ await scenario('the water tank reading is calibrated from the settings menu', {}
   await until(() => mock.state.store['de1-glass/tank']?.fullMm === 50.2, 'the calibration is stored');
 });
 
+await scenario('the level of the low-water warning is changed from the settings menu', {}, async ({ page, mock }) => {
+  await page.click('#settings');
+  await expectText(page, '#sheet [data-act="refill"]', '물 부족 기준: 10 mm (지금 수위 45 mm)');
+  await page.click('#sheet [data-act="refill"]');
+  await pad(page, '2');
+  await expectText(page, '#pad-note', /3–40/);
+  assert.equal(mock.state.water.refillLevel, 10, 'nothing sent');
+  await page.click('#pad-cancel');
+  await page.click('#sheet [data-act="refill"]');
+  await pad(page, '6');
+  await expectText(page, '#sheet [data-act="refill"]', /기준: 6 mm/);
+  assert.equal(mock.state.water.refillLevel, 6);
+});
+
 const hold = async (page, sel) => {
   const box = await page.locator(sel).first().boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
