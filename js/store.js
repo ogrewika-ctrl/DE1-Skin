@@ -2,7 +2,7 @@
 import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, touchRecent, BEANS_SHOWN,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, REFILL_MM, touchRecent, BEANS_SHOWN,
 } from './logic.js';
 import { calValue, calText, shotCurve } from './flow-cal.js';
 
@@ -23,7 +23,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     ready: false, connected: false, apiUp: true,
     machine: { state: 'idle', substate: 'idle', pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0, frame: 0 },
     scale: { connected: false, weight: 0, weightFlow: null },
-    water: null, tankFull: null,
+    water: null, tankFull: null, refill: null, // refill: the level (mm) at which the machine itself asks for water
     workflow: null, profiles: [], beans: [], grinders: [],
     beanId: null, profileId: null, tempDelta: 0, recentBeans: [],
     visualizerAuto: null, visualizer: null, steamOn: false, settingsUi: false, dyeUi: false, charging: null, simulated: null,
@@ -482,6 +482,17 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     api.post(`/store/${NS}/tank`, { fullMm: null }).catch(() => {});
   }
 
+  // The machine asks for water by itself, below a level it is told in whole millimetres. Decaid keeps the value and
+  // sends it again after every reconnect. true: set; false: not a level to use; null: Decaid did not take it.
+  async function setRefill(mm) {
+    const n = Math.trunc(Number(mm));
+    if (!(n >= REFILL_MM[0] && n <= REFILL_MM[1])) return false;
+    try { await api.post('/machine/waterLevels', { refillLevel: n }); } catch { return null; }
+    state.refill = n;
+    emit();
+    return true;
+  }
+
   // Beans live in Decaid's own list, the one DYE2 edits too, so an entry made on either side shows on the other.
   const toBean = (bean, batch) => ({
     id: bean.id, roaster: bean.roaster, name: bean.name, country: bean.country ?? '', processing: bean.processing ?? '', ...bagFields(batch),
@@ -837,7 +848,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
       if (state.connected && state.ghc === null) api.get('/machine/info').then((i) => { if (typeof i?.GHC === 'boolean') { state.ghc = i.GHC; emit(); } }).catch(() => {});
       emit();
     }));
-    closers.push(api.stream('/machine/waterLevels', (msg) => { state.water = msg.currentLevel ?? null; emit(); }));
+    closers.push(api.stream('/machine/waterLevels', (msg) => { state.water = msg.currentLevel ?? null; state.refill = msg.refillLevel > 0 ? msg.refillLevel : null; emit(); }));
     emit();
   }
 
@@ -851,7 +862,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state, status,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     load, close, resync, touched, adjust, set, saveProfile, selectBean, showProfiles, hiddenProfiles, selectProfile, selectGrinder,
-    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, readFlowCal, saveFlowCal, clearFlowCal, flowShots, flowShot, nextCharging, calibrateTank, resetTank,
+    start, stop, setTool, runTool, saveVisualizer, toggleSleep, toggleSteam, connectScale, say, readFlowCal, saveFlowCal, clearFlowCal, flowShots, flowShot, nextCharging, calibrateTank, resetTank, setRefill,
     addBean, editBean, archiveBean, addGrinder, editGrinder, removeGrinder,
   };
 }

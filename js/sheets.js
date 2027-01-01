@@ -1,5 +1,5 @@
 // Pickers, menus and registration dialogs shown over the main screen.
-import { ROAST_LEVELS, profileTemperature, TOOLS, roastAge, toolText, isSteamOn, chargingText, waterPercent } from './logic.js';
+import { ROAST_LEVELS, profileTemperature, TOOLS, roastAge, toolText, isSteamOn, chargingText, waterPercent, refillText, REFILL_MM } from './logic.js';
 import { drawPreview } from './chart.js';
 import { preview } from './profile-edit.js';
 import { readSimple } from './simple-profile.js';
@@ -311,6 +311,7 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
       item(`Visualizer: ${store.state.visualizerAuto === null ? '확인 안 됨' : store.state.visualizerAuto ? '자동 업로드 켜짐' : '자동 업로드 꺼짐'}`, 'data-act="visualizer"')}${
       item('유량 보정 (지난 추출 그래프로 맞추기 · GFC)', 'data-act="flowcal"')}${
       store.state.water === null ? '' : item(`물탱크 보정: 지금 ${waterPercent(store.state.water, store.state.tankFull)}% (다르면 눌러서 맞추기)`, 'data-act="tank"')}${
+      store.state.water === null ? '' : item(refillText(store.state.refill, store.state.water, store.state.tankFull), 'data-act="refill"')}${
       item(`배경: ${background.name()} (눌러서 바꾸기)`, 'data-act="background"')}${
       item(`배경 움직임: ${motion.name()} (눌러서 바꾸기)`, 'data-act="motion"')}${
       item(`추출 연출: ${fx.name()} (배경 반응 · 그래프 채움 · 끝 반짝임)`, 'data-act="fx"')}${
@@ -330,6 +331,20 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
           title: '지금 물탱크가 실제로 몇 %인가요?', hint: '10–100 · 눈으로 본 수위를 넣으면 표시를 거기에 맞춥니다', step: 5, decimal: false,
           value: String(waterPercent(store.state.water, store.state.tankFull)),
           onSave: async (v) => { if (!(await store.calibrateTank(v))) return '10–100 사이로 입력해 주세요.'; settingsMenu(); return true; },
+        });
+      }
+      if (act === 'refill') {
+        const range = `${REFILL_MM[0]}–${REFILL_MM[1]}`;
+        return pad.open({
+          title: '물 부족을 알릴 수위 (mm)', step: 1, decimal: false,
+          hint: `${range} · 지금 수위 ${Math.round(store.state.water)} mm. 이보다 낮아지면 머신이 물을 채우라고 합니다. 너무 낮추면 추출 중에 물이 떨어질 수 있습니다.`,
+          value: store.state.refill === null ? '' : String(Math.trunc(store.state.refill)),
+          onSave: async (v) => {
+            const done = await store.setRefill(v);
+            if (!done) return done === false ? `${range} 사이로 입력해 주세요.` : '머신에 저장하지 못했습니다. 머신이 연결되어 있는지 확인해 주세요.';
+            settingsMenu();
+            return true;
+          },
         });
       }
       if (act === 'scale') { close(); store.connectScale(); return; }

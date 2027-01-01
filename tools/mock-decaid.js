@@ -230,6 +230,11 @@ export async function startMock({ port = 8080, skinDir = null, skinPort = 3000, 
     if (p === '/machine/state' && method === 'GET') return [200, snapshot()];
     if (p === '/machine/info' && method === 'GET') return state.machine.connected ? [200, { version: '1.5.0', model: 'DE1+', GHC: ghc, extra: {} }] : [503, { error: 'machine not connected' }];
     if (p === '/machine/waterLevels' && method === 'GET') return [200, state.water];
+    if (p === '/machine/waterLevels' && method === 'POST') {
+      if (!state.machine.connected) return [503, { error: 'machine not connected' }];
+      if (body?.refillLevel != null) { state.water.refillLevel = Math.trunc(body.refillLevel); for (const ws of sockets.water) ws.send(JSON.stringify(state.water)); }
+      return [202, null];
+    }
     if (p === '/devices' && method === 'GET') return [200, devices().devices];
     // Secure fields are never sent back: only whether they are set.
     const redacted = () => ({ ...state.visualizer, Password: { isSet: Boolean(state.visualizer.Password) } });

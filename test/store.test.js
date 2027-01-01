@@ -1048,3 +1048,16 @@ test('a bean whose bag could not be stored is there once, and a tool that could 
   mock.control.failNext(/\/workflow$/);
   assert.equal(await store.setTool('steam', 'targetTemperature', '155'), null);
 });
+
+test('the level at which the machine asks for water is read, and changed only to a sensible one', async (t) => {
+  const { store, mock } = await setup(t);
+  await until(() => store.state.refill === 10);
+  assert.equal(await store.setRefill('7.9'), true);
+  assert.equal(mock.state.water.refillLevel, 7, 'whole millimetres, as Decaid sends them on');
+  await until(() => store.state.refill === 7);
+  for (const bad of ['2', '41', '', 'x', null]) assert.equal(await store.setRefill(bad), false, String(bad));
+  assert.equal(mock.state.water.refillLevel, 7);
+  mock.control.failNext(/waterLevels$/);
+  assert.equal(await store.setRefill('5'), null, 'refused by Decaid');
+  assert.equal(store.state.refill, 7, 'and the old level still shows');
+});

@@ -248,6 +248,13 @@ export function tankFullMm(mm, percentNow) {
   return Math.round(mm * 1000 / pct) / 10;
 }
 
+// The machine compares the level in mm with one of its own and asks for water below it; the share beside it is only for reading.
+export const REFILL_MM = [3, 40];
+export function refillText(refill, now, fullMm = null) {
+  const level = refill === null ? '확인 안 됨' : `${Math.round(refill * 10) / 10} mm, 약 ${waterPercent(refill, fullMm)}%`;
+  return `물 부족 기준: ${level} (지금 수위 ${Math.round(now)} mm, ${waterPercent(now, fullMm)}%)`;
+}
+
 
 // ---- temperature scale of the shot chart ----
 export function tempScale(series) {
