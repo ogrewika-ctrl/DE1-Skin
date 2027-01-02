@@ -241,11 +241,14 @@ export function waterPercent(mm, fullMm = null) {
 }
 
 // Tanks and sensors differ, so the user can say how full the tank is right now; the height of a full tank follows from that.
-// Below 10 % the reading is too small to judge by.
+// Below 10 % the reading is too small to judge by. A height no tank has means that something else was typed, such as the
+// level of the low-water warning.
+export const tankFullFits = (fullMm) => fullMm >= 35 && fullMm <= 100;
 export function tankFullMm(mm, percentNow) {
   const pct = Number(percentNow);
   if (typeof mm !== 'number' || !(mm > 0) || !(pct >= 10 && pct <= 100)) return null;
-  return Math.round(mm * 1000 / pct) / 10;
+  const full = Math.round(mm * 1000 / pct) / 10;
+  return tankFullFits(full) ? full : null;
 }
 
 // The machine compares the level in mm with one of its own and asks for water below it; the share beside it is only for reading.

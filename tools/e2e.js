@@ -227,6 +227,15 @@ await scenario('the water tank reading is calibrated from the settings menu', {}
   await until(() => mock.state.store['de1-glass/tank']?.fullMm === 50.2, 'the calibration is stored');
 });
 
+await scenario('a tank calibration that cannot be right is refused, with the setting that was probably meant', { prepare: (mock) => { mock.state.water.currentLevel = 32; } }, async ({ page, mock }) => {
+  await page.click('#settings');
+  await page.click('#sheet [data-act="tank"]');
+  await pad(page, '15');
+  await expectText(page, '#pad', /32 mm.*48%.*물 부족 기준/s);
+  await expectText(page, '#water b', '48%');
+  assert.equal(mock.state.store['de1-glass/tank'], undefined, 'nothing stored');
+});
+
 await scenario('the level of the low-water warning is changed from the settings menu', {}, async ({ page, mock }) => {
   await expectText(page, '#water b', '67%');
   await page.click('#settings');

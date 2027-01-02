@@ -1061,3 +1061,8 @@ test('the level at which the machine asks for water is read, and changed only to
   assert.equal(await store.setRefill('5'), null, 'refused by Decaid');
   assert.equal(store.state.refill, 7, 'and the old level still shows');
 });
+
+test('a stored tank calibration that cannot be right is left out', async (t) => {
+  const { store } = await setup(t, { before: (mock) => { mock.state.store['de1-glass/tank'] = { fullMm: 213.3 }; } });
+  assert.equal(store.state.tankFull, null);
+});

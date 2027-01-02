@@ -330,7 +330,12 @@ export function createSheets(sheet, store, { onSettings, onApp, background, glas
         return pad.open({
           title: '지금 물탱크가 실제로 몇 %인가요?', hint: '10–100 · 눈으로 본 수위를 넣으면 표시를 거기에 맞춥니다', step: 5, decimal: false,
           value: String(waterPercent(store.state.water, store.state.tankFull)),
-          onSave: async (v) => { if (!(await store.calibrateTank(v))) return '10–100 사이로 입력해 주세요.'; settingsMenu(); return true; },
+          onSave: async (v) => {
+            if (await store.calibrateTank(v)) { settingsMenu(); return true; }
+            const n = Number(v);
+            if (!(n >= 10 && n <= 100)) return '10–100 사이로 입력해 주세요.';
+            return `머신이 잰 수위 ${Math.round(store.state.water)} mm와 맞지 않습니다. 보통 ${waterPercent(store.state.water)}%쯤입니다. 경고가 뜨는 수위를 바꾸려면 아래 "물 부족 기준"을 쓰세요.`;
+          },
         });
       }
       if (act === 'refill') {

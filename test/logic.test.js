@@ -203,6 +203,9 @@ test('tankFullMm derives the full height from what the user says the tank holds 
   assert.equal(L.tankFullMm(null, 90), null);
   assert.equal(L.tankFullMm(40, 5), null, 'too little water to judge by');
   assert.equal(L.tankFullMm(40, 120), null);
+  assert.equal(L.tankFullMm(32, 15), null, 'a full tank of 213 mm: that was not the share of water');
+  assert.equal(L.tankFullMm(20, 100), null, 'nor can 20 mm be a full one');
+  assert.equal(L.tankFullMm(32, 50), 64);
 });
 
 test('reveal cuts the trace at a moment between two samples', () => {

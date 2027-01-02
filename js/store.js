@@ -2,7 +2,7 @@
 import { problem as profileProblem } from './profile-edit.js';
 import {
   round, profileTemperature, shiftProfile, comboKey, makeCombo, stepGrind, coffeeNameWithRoast, roastValue, roastLabel, nextCharging as chargingAfter,
-  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, REFILL_MM, touchRecent, BEANS_SHOWN,
+  steamOff, steamOn, isSteamOn, machineStatus, createPhaseTracker, TOOLS, toolValue, tankFullMm, tankFullFits, REFILL_MM, touchRecent, BEANS_SHOWN,
 } from './logic.js';
 import { calValue, calText, shotCurve } from './flow-cal.js';
 
@@ -810,7 +810,7 @@ export function createStore(api, { debounceMs = 400, noticeMs = 4000, cooldownMs
     state.recentBeans = asIds(recentStored.value);
     recentLoaded = recentStored.ok;
     steamMemory = steamStored.value?.remembered ?? null;
-    state.tankFull = tankStored.value?.fullMm > 0 ? tankStored.value.fullMm : null;
+    state.tankFull = tankFullFits(tankStored.value?.fullMm) ? tankStored.value.fullMm : null;
     // The settings screen is a separate plugin and is not always installed.
     state.settingsUi = Array.isArray(plugins) && plugins.some((p) => p?.id === 'settings.reaplugin' && p.loaded);
     state.charging = typeof settings?.chargingMode === 'string' ? settings.chargingMode : null;
